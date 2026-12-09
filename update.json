@@ -1,12 +1,12 @@
 {
-  "versionCode": 30,
-  "versionName": "1.4.4",
-  "apkUrl": "https://github.com/thantzinmyo/aio-hub-psm-vpn/releases/download/v1.4.4/aio-hub-psm-v1.4.4-release.apk",
-  "sha256": "3e6d832ea6f79bb9598fe73f518069a9deda7c0d08789ca0b4ed35b10e7d7086",
+  "versionCode": 31,
+  "versionName": "1.4.5",
+  "apkUrl": "https://github.com/thantzinmyo/aio-hub-psm-vpn/releases/download/v1.4.5/aio-hub-psm-v1.4.5-release.apk",
+  "sha256": "e8af5c15eb69e8e2f7f41cf6ae8f993b96760e4dc373804f94544049ecc00ef8",
   "forceUpdate": false,
   "notes": [
-    "V2Ray core ပြန်ပြောင်းထားတယ် — sing-box မှာ connect မရတဲ့ server တွေ ပြန်ရပြီ",
-    "Settings drill-in menu + Theme Color ၅ ရောင် ရွေးလို့ရပြီ",
-    "Universal APK — အခု ~51 MB ပဲ ရှိတော့တယ်"
+    "တခြား VPN ဖွင့်ထားချိန် Connect/Refresh နှိပ်ရင် app ပိတ်ထွက်တာ ပြင်ထားတယ်",
+    "Dark mode sub-screen ခေါင်းစဉ်တွေ မြင်ရပြီ၊ Light theme နို့နစ် အဖြူရောင် ဖြစ်သွားပြီ",
+    "Data Usage ကတ် This month/Today ထပ်နေတာ ပြင်ထားတယ်"
   ]
 }
