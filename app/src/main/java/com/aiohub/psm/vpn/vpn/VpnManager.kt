@@ -2,8 +2,6 @@ package com.aiohub.psm.vpn.vpn
 
 import android.content.Context
 import android.content.Intent
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
 import com.aiohub.psm.vpn.data.PreferencesStore
@@ -309,29 +307,14 @@ object VpnManager {
     /** Returns the system VPN permission Intent, or null if permission is already granted. */
     fun prepareIntent(context: Context): Intent? = VpnService.prepare(context)
 
-    /**
-     * True when a VPN transport is up on the device (v1.4.5). Only
-     * false when OUR tunnel is the connected one — in every other
-     * state (Disconnected, Connecting) an active VPN transport
-     * belongs to ANOTHER app. Android allows exactly ONE VPN at a
-     * time: if another app's VPN is up, our establish() fails
-     * (null / exception) — and on v1.4.4 that start attempt killed
-     * the app. Callers check this BEFORE starting so the user gets
-     * a clear message instead of a crash.
-     */
-    fun isAnotherVpnActive(context: Context): Boolean {
-        if (_state.value is VpnState.Connected) return false
-        return try {
-            val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-                ?: return false
-            val network = cm.activeNetwork ?: return false
-            val caps = cm.getNetworkCapabilities(network) ?: return false
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
-        } catch (e: Exception) {
-            AppLog.e("VpnManager", "vpn transport check failed", e)
-            false
-        }
-    }
+    // (v1.4.8) Kill-and-connect — Alexander's rule: on Connect, kill
+    // whatever VPN is connected (ours or another app's) and connect
+    // the user's chosen server. Android allows exactly one VPN: when
+    // our establish() runs, the system revokes the old VPN and grants
+    // ours; our own previous tunnel is torn down by the service's
+    // serialized start path before the new start. The v1.4.5
+    // "refuse if another VPN is active" (vpn_in_use) check is REMOVED
+    // — Connect never refuses, errors or exits for this reason.
 
     fun start(
         context: Context,
@@ -357,16 +340,9 @@ object VpnManager {
         prefs: PreferencesStore,
         repository: ServerRepository
     ) {
-        // (v1.4.5) another VPN is already up — Android allows only
-        // one. Refuse BEFORE starting the service: the establish()
-        // attempt against an active VPN is what killed v1.4.4 on
-        // Connect / Refresh. The UI tells the user to disconnect
-        // the other VPN first.
-        if (isAnotherVpnActive(context)) {
-            _state.value = VpnState.Error("vpn_in_use")
-            AppLog.d("VpnManager", "start refused: another VPN is active")
-            return
-        }
+        // (v1.4.8) No "another VPN active" refusal here — see the
+        // kill-and-connect note above. Our own previous tunnel (if
+        // any) is stopped by the service before the new start.
         // Rooted / emulator devices are refused a connection: on a
         // compromised device the server config could be dumped from memory.
         if (DeviceSecurity.isRooted(context) || DeviceSecurity.isEmulator()) {

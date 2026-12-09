@@ -695,7 +695,6 @@ private fun errorMessage(code: String): String = when (code) {
     "server_config" -> stringResource(R.string.server_config_error)
     "unsupported_protocol" -> stringResource(R.string.unsupported_protocol_error)
     "vpn_permission" -> stringResource(R.string.vpn_permission_error)
-    "vpn_in_use" -> stringResource(R.string.vpn_in_use_error)
     "free_limit" -> stringResource(R.string.free_time_used_up)
     else -> stringResource(R.string.error_network)
 }

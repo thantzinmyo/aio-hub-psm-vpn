@@ -78,7 +78,8 @@ class AioVpnService : VpnService() {
     private var startJob: Job? = null
     private val scope = CoroutineScope(Dispatchers.IO)
     private var currentServerName: String = ""
-    private var killSwitchOn: Boolean = true
+    // (v1.4.8) Kill switch defaults to OFF — see PreferencesStore.
+    private var killSwitchOn: Boolean = false
     private var lastUp: Long = 0L
     private var lastDown: Long = 0L
     /**
@@ -102,7 +103,7 @@ class AioVpnService : VpnService() {
                 val serverName = intent.getStringExtra(EXTRA_SERVER_NAME).orEmpty()
                 val dns = intent.getStringArrayListExtra(EXTRA_DNS) ?: arrayListOf()
                 val excluded = intent.getStringArrayListExtra(EXTRA_EXCLUDED_APPS) ?: arrayListOf()
-                killSwitchOn = intent.getBooleanExtra(EXTRA_KILL_SWITCH, true)
+                killSwitchOn = intent.getBooleanExtra(EXTRA_KILL_SWITCH, false)
                 // *** startForeground() MUST be called here, synchronously,
                 // on this thread, before any async work. Android 12+
                 // kills the app with ForegroundServiceDidNotStartInTime-
@@ -210,37 +211,45 @@ class AioVpnService : VpnService() {
             try { builder.addDisallowedApplication(pkg) } catch (_: Exception) { }
         }
         if (killSwitchOn) {
-            // NOTE: VpnService.Builder has no setAllowBypass API (there is no
-            // such method in the Android SDK). The kill switch is enforced by
-            // holdBlockingTun(), which holds a blackhole TUN when the core
-            // dies, so traffic cannot leak. Nothing to do here.
+            // The kill switch is enforced by holdBlockingTun(), which
+            // holds a blackhole TUN when the core dies, so traffic
+            // cannot leak. (v1.4.8) Kill switch defaults to OFF —
+            // nothing to do here unless the user enabled it.
+            // (The old comment claimed Builder has no
+            // setAllowBypass — wrong: it exists since API 21. The
+            // blackhole TUN is used instead because it also covers
+            // the case where the service itself is killed.)
         }
         val tun = try {
             builder.establish()
         } catch (e: Exception) {
             AppLog.e("VpnService", "establish failed", e)
-            // (v1.4.5) another VPN active is the common cause here —
-            // say so instead of the generic permission error.
-            val code = if (VpnManager.isAnotherVpnActive(this)) "vpn_in_use" else "vpn_permission"
-            VpnManager.setState(VpnManager.VpnState.Error(code))
+            // (v1.4.8) Kill-and-connect: Android allows exactly one
+            // VPN — when OUR establish() runs, the system revokes
+            // whatever VPN was up (ours or another app's) and grants
+            // ours. A failure here is a permission problem, never a
+            // reason to refuse or exit.
+            VpnManager.setState(VpnManager.VpnState.Error("vpn_permission"))
             stopSelf()
             return
         }
         if (tun == null) {
-            // (v1.4.5) establish() returns null when the tunnel
-            // cannot be created — most often because another VPN is
-            // already up (Android allows only one). Tell the user
-            // that instead of the generic permission error.
-            val code = if (VpnManager.isAnotherVpnActive(this)) "vpn_in_use" else "vpn_permission"
-            VpnManager.setState(VpnManager.VpnState.Error(code))
+            // (v1.4.8) establish() returns null when the tunnel
+            // cannot be created (e.g. VPN permission revoked) — a
+            // permission error, not "another VPN is active".
+            VpnManager.setState(VpnManager.VpnState.Error("vpn_permission"))
             stopSelf()
             return
         }
         tunFd = tun
         if (abortIfStopping()) return
-        // Already in the foreground (started in onStartCommand); this
-        // refreshes the notification text to "Connected".
-        startForegroundNotification(serverName)
+        // (v1.4.8) The foreground notification stays on
+        // "Connecting…" (posted in onStartCommand) until the core
+        // AND the hev bridge are actually up — the old code flipped
+        // it to "Connected" here, right after establish(), before
+        // the core had even started, so the shade lied while
+        // nothing worked. It flips to "Connected" at the Connected
+        // state below; on failure the teardown clears it.
 
         // 2) Start the V2Ray core (SOCKS inbound on 127.0.0.1:10808).
         val coreInstance = LibV2RayCore(applicationContext)
@@ -288,6 +297,9 @@ class AioVpnService : VpnService() {
         lastUp = 0L
         lastDown = 0L
         VpnManager.setState(VpnManager.VpnState.Connected(serverName, 0L, 0L))
+        // (v1.4.8) NOW the core is up and the TUN is bridged to it
+        // — only here does the notification say "Connected".
+        startForegroundNotification(serverName)
         startStatsPolling()
     }
 

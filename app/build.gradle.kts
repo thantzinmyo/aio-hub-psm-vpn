@@ -12,8 +12,8 @@ android {
         applicationId = "com.aiohub.psm.vpn"
         minSdk = 26
         targetSdk = 34
-        versionCode = 33
-        versionName = "1.4.7"
+        versionCode = 34
+        versionName = "1.4.8"
 
         // Only 64-bit + 32-bit ARM and x86_64: the V2Ray core AAR ships these ABIs.
         ndk {

@@ -61,7 +61,17 @@
     <string name="about">About AIO HUB PSM</string>
     <string name="about_text">AIO HUB PSM — Premium Service Myanmar. VPN, Streaming, Software, Subscription and Support, all in one place.</string>
     <string name="about_since_2020">Since 2020</string>
-    <string name="about_description">Premium VPN service, app sharing, web services and subscriptions — trusted by customers since 2020.</string>
+    <!-- (v1.4.8) About body — Alexander\'s own text from aiohubpsm.tech/contact/ ("About AIO Hub PSM"), year 2020 per his word. Faithful English translation of the site\'s Burmese text; the Burmese locale carries it verbatim. No prices anywhere. -->
+    <string name="about_tagline">Fast • Secure • High Quality</string>
+    <string name="about_body">AIO Hub PSM was founded in 2020 and has grown steadily to where it is today, thanks to every customer who has always trusted and supported us 🙏\n\nFrom the beginning until now, we have served Myanmar users with VPN Services, Streaming Services, Digital Tools &amp; Premium Accounts — with trust, quality, and full responsibility.\n\nAIO Hub PSM\'s goal is to stand as a Premium Digital Services Hub built on ✔️ Trusted Service ✔️ Fast Support ✔️ Clear &amp; Fair Policy ✔️ Long-Term Relationships.\n\nTo all the customers who have been with us until today, we would like to say a special thank you from here 🙇‍♂️</string>
+    <string name="about_what_we_do">What we do</string>
+    <string name="about_services">• Premium VPN service (this app)\n• VPN accounts — ExpressVPN, Norton VPN, Hiddify\n• Streaming — Netflix, Spotify\n• Designer — Canva\n• Education\n• App sharing</string>
+    <string name="about_promise_delivery">Instant Delivery — get it right after payment.</string>
+    <string name="about_promise_warranty">Full Warranty — full guarantee.</string>
+    <string name="about_promise_support">24/7 Support — contact us anytime.</string>
+    <string name="about_link_shop">Official Website</string>
+    <string name="about_link_app">App Sharing</string>
+    <string name="about_footer">Premium Services Myanmar — Netflix, Spotify, Canva, VPN and other Premium Accounts, served with trust.\nInstant Delivery • Full Warranty • 24/7 Support</string>
     <string name="exit_title">Exit app?</string>
     <string name="exit_message">Do you want to exit AIO HUB PSM?</string>
     <string name="exit_keep_vpn">The VPN will keep running in the background.</string>
@@ -75,7 +85,6 @@
     <string name="server_config_error">This server config is invalid.</string>
     <string name="unsupported_protocol_error">This server type is not supported by the VPN core.</string>
     <string name="vpn_permission_error">VPN permission was not granted.</string>
-    <string name="vpn_in_use_error">Another VPN is already connected. Disconnect it first, then try again.</string>
     <string name="speed_up">↑ Upload</string>
     <string name="speed_down">↓ Download</string>
     <string name="ip_address">IP address</string>

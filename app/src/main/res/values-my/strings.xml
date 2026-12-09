@@ -61,7 +61,17 @@
     <string name="about">AIO HUB PSM အကြောင်း</string>
     <string name="about_text">AIO HUB PSM — Premium Service Myanmar။ VPN၊ Streaming၊ Software၊ Subscription နဲ့ Support အားလုံး တစ်နေရာတည်းမှာ။</string>
     <string name="about_since_2020">၂၀၂၀ ကတည်းက</string>
-    <string name="about_description">Premium VPN ဝန်ဆောင်မှု၊ App မျှဝေခြင်း၊ Web ဝန်ဆောင်မှုများနှင့် Subscription များ — ၂၀၂၀ ကတည်းက ယုံကြည်စိတ်ချစွာ ရောင်းချပေးနေပါသည်။</string>
+    <!-- (v1.4.8) About body — aiohubpsm.tech/contact/ က "About AIO Hub PSM" စာသား အတိုင်း၊ 2020 ခုနှစ်နဲ့ (Alexander စကား "2020 ဘဲထားလိုက် အကုန်" — ဝက်ဘ်ဆိုက်မှာ 2021 လို့ ရှိနေတုန်း၊ ဝက်ဘ်ဆိုက်ကို မထိပါ)။ ဈေးနှုန်း လုံးဝ မပါပါ။ -->
+    <string name="about_tagline">မြန်ဆန် • လုံခြုံ • အရည်အသွေးမြင့်</string>
+    <string name="about_body">AIO Hub PSM ကို 2020 ခုနှစ်မှ စတင်တည်ထောင်ခဲ့ပြီး ဒီနေ့အထိ အဆက်မပြတ် ကြိုးစားတိုးတက်လာနိုင်တာဟာ အမြဲတမ်း ယုံကြည်အားပေးလာကြတဲ့ Customer တစ်ယောက်ချင်းစီကြောင့်ပဲ ဖြစ်ပါတယ် 🙏\n\nအစကနေ အခုအချိန်အထိ VPN Services, Streaming Services, Digital Tools &amp; Premium Accounts များကို ယုံကြည်စိတ်ချရမှု၊ အရည်အသွေးကောင်းမွန်မှု၊ တာဝန်ယူမှုအပြည့်အဝနဲ့ မြန်မာအသုံးပြုသူများအတွက် ဝန်ဆောင်မှုပေးလာခဲ့ပါတယ်။\n\nAIO Hub PSM ရဲ့ ရည်ရွယ်ချက်က ✔️ ယုံကြည်စိတ်ချရသော Service ✔️ မြန်ဆန်တဲ့ Support ✔️ Clear &amp; Fair Policy ✔️ Long-Term Relationship တွေကို အခြေခံပြီး Premium Digital Services Hub တစ်ခုအဖြစ် ရပ်တည်လာဖို့ ဖြစ်ပါတယ်။\n\nဒီနေ့အထိ လက်တွဲလာကြတဲ့ Customer အားလုံးကို အထူးပင် ကျေးဇူးတင်လေးစားပါကြောင်း ဒီနေရာကနေ ပြောချင်ပါတယ် 🙇‍♂️</string>
+    <string name="about_what_we_do">ဝန်ဆောင်မှုများ</string>
+    <string name="about_services">• Premium VPN ဝန်ဆောင်မှု (ဒီ App)\n• VPN Accounts — ExpressVPN, Norton VPN, Hiddify\n• Streaming — Netflix, Spotify\n• Designer — Canva\n• Education\n• App မျှဝေခြင်း</string>
+    <string name="about_promise_delivery">Instant Delivery — ငွေချေပြီးတာနဲ့ ချက်ချင်းရရှိမည်။</string>
+    <string name="about_promise_warranty">Full Warranty — အာမခံအပြည့်အဝ တာဝန်ယူပေးပါသည်။</string>
+    <string name="about_promise_support">24/7 Support — လိုအပ်သလို အချိန်မရွေး ဆက်သွယ်နိုင်ပါသည်။</string>
+    <string name="about_link_shop">တရားဝင်ဝက်ဘ်ဆိုက်</string>
+    <string name="about_link_app">App မျှဝေခြင်း</string>
+    <string name="about_footer">Premium Services Myanmar — Netflix, Spotify, Canva, VPN နှင့် အခြား Premium Accounts များကို ယုံကြည်စိတ်ချရစွာ ဝန်ဆောင်မှုပေးနေပါသည်။\nInstant Delivery • Full Warranty • 24/7 Support</string>
     <string name="exit_title">App ကနေ ထွက်မလား?</string>
     <string name="exit_message">AIO HUB PSM ကနေ ထွက်ချင်ပါသလား?</string>
     <string name="exit_keep_vpn">VPN က နောက်ကွယ်မှာ ဆက်ချိတ်ထားပါမယ်။</string>
@@ -75,7 +85,6 @@
     <string name="server_config_error">ဒီဆာဗာ config မမှန်ပါ။</string>
     <string name="unsupported_protocol_error">ဒီဆာဗာ အမျိုးအစားကို VPN core က မထောက်ပံ့ပါ။</string>
     <string name="vpn_permission_error">VPN ခွင့်ပြုချက် မရပါ။</string>
-    <string name="vpn_in_use_error">အခြား VPN တစ်ခု ချိတ်ထားပါတယ်။ အဲဒါကို အရင်ဖြုတ်ပြီးမှ ထပ်ကြိုးစားပါ။</string>
     <string name="speed_up">↑ တင်ခြင်း</string>
     <string name="speed_down">↓ ဒေါင်းခြင်း</string>
     <string name="ip_address">IP လိပ်စာ</string>

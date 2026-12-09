@@ -33,6 +33,7 @@ import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.foundation.layout.PaddingValues
@@ -643,7 +644,13 @@ fun PrivacySettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
  * theme), so tapping About seemed to open nothing.
  * (v1.4.7) Content added — what AIO HUB PSM does (premium VPN,
  * app sharing, web, subscriptions) + "Since 2020": the shop has
- * been selling subscriptions since 2020. */
+ * been selling subscriptions since 2020.
+ * (v1.4.8) Rewritten from Alexander's own site text
+ * (aiohubpsm.tech/contact/ "About AIO Hub PSM", year 2020 per his
+ * word — the site still says 2021, website untouched) + the
+ * site's tagline, what-we-do list, three promises and footer,
+ * plus tappable links to aiohubpsm.tech and aiohubpsm.app. The
+ * big "Refresh" button is REMOVED from About entirely. */
 @Composable
 fun AboutSettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     Column(
@@ -684,6 +691,15 @@ fun AboutSettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                 fontWeight = FontWeight.Bold,
                 color = AccentText()
             )
+            Spacer(Modifier.height(8.dp))
+            // (v1.4.8) Fast • Secure • High Quality — aiohubpsm.tech.
+            Text(
+                stringResource(R.string.about_tagline),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                color = AccentText(),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
             Spacer(Modifier.height(16.dp))
             Text(
                 "${stringResource(R.string.version)} ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
@@ -696,20 +712,79 @@ fun AboutSettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
             )
             Spacer(Modifier.height(16.dp))
-            // (v1.4.7) What AIO HUB PSM does — premium VPN service,
-            // app sharing, web services and subscriptions.
-            Text(
-                stringResource(R.string.about_description),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f),
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center
-            )
         }
-        Spacer(Modifier.height(24.dp))
-        GoldButton(stringResource(R.string.refresh), onClick = {
-            viewModel.refreshStatus()
-            viewModel.refreshServers()
-        })
+        Spacer(Modifier.height(20.dp))
+        // (v1.4.8) Main body — Alexander's own About text from
+        // aiohubpsm.tech/contact/ ("About AIO Hub PSM"), year 2020
+        // per his word ("2020 ဘဲထားလိုက် အကုန်"). The website
+        // itself still says 2021; the website is not touched.
+        Text(
+            stringResource(R.string.about_body),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
+        )
+        Spacer(Modifier.height(20.dp))
+        // (v1.4.8) What we do — from the site: VPN accounts
+        // (ExpressVPN / Norton / Hiddify), Streaming (Netflix,
+        // Spotify), Designer (Canva), Education, app sharing, and
+        // this app's Premium VPN service. No prices anywhere.
+        Text(
+            stringResource(R.string.about_what_we_do),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            stringResource(R.string.about_services),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
+        )
+        Spacer(Modifier.height(16.dp))
+        // (v1.4.8) The three service promises, with the site's own
+        // wording: Instant Delivery, Full Warranty, 24/7 Support.
+        Text(
+            stringResource(R.string.about_promise_delivery),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            stringResource(R.string.about_promise_warranty),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            stringResource(R.string.about_promise_support),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
+        )
+        Spacer(Modifier.height(20.dp))
+        // (v1.4.8) Tappable website links — the shop and app sharing.
+        // The big "Refresh" button is REMOVED from About entirely:
+        // it was the server-refresh action and its Burmese label
+        // ("ပြန်ဖွင့်မည်") reads as "will reopen/relaunch".
+        ContactCard(
+            stringResource(R.string.about_link_shop),
+            "https://aiohubpsm.tech",
+            Icons.Filled.Link
+        )
+        ContactCard(
+            stringResource(R.string.about_link_app),
+            "https://aiohubpsm.app",
+            Icons.Filled.Link
+        )
+        Spacer(Modifier.height(16.dp))
+        // (v1.4.8) Footer line from aiohubpsm.tech.
+        Text(
+            stringResource(R.string.about_footer),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Spacer(Modifier.height(8.dp))
     }
 }
 

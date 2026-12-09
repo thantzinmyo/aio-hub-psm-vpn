@@ -446,8 +446,16 @@ class PreferencesStore(context: Context) {
         get() = prefs.getBoolean(KEY_AUTO_CONNECT, false)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_CONNECT, value).apply()
 
+    /**
+     * Kill switch — holds a blackhole TUN when the core dies so no
+     * traffic leaks. (v1.4.8) Defaults to OFF: it was defaulting to
+     * ON, so users saw it "auto-on" without ever enabling it — and
+     * with the core dead the blackhole TUN blocked ALL traffic,
+     * which looked like "VPN not connected". OFF unless the user
+     * turns it on in Settings → Connection.
+     */
     var killSwitch: Boolean
-        get() = prefs.getBoolean(KEY_KILL_SWITCH, true)
+        get() = prefs.getBoolean(KEY_KILL_SWITCH, false)
         set(value) = prefs.edit().putBoolean(KEY_KILL_SWITCH, value).apply()
 
     var customDns: String
