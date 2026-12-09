@@ -44,6 +44,10 @@ jobs:
           # `sdkmanager` is "command not found" (that killed run #2).
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
+          # The runner preinstalls ANDROID_SDK_ROOT=/usr/local/lib/android/sdk;
+          # AGP fails if it differs from ANDROID_HOME, so point both
+          # at the SDK installed here (that killed run #6).
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           mkdir -p "$ANDROID_HOME/cmdline-tools"
