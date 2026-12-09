@@ -39,12 +39,16 @@ jobs:
         # log), so install the SDK deterministically from Google.
         run: |
           export ANDROID_HOME="$HOME/android-sdk"
+          # NOTE: GITHUB_PATH only affects LATER steps — export the
+          # cmdline-tools bin dir to this step's PATH as well, or
+          # `sdkmanager` is "command not found" (that killed run #2).
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           mkdir -p "$ANDROID_HOME/cmdline-tools"
           cd /tmp
-          curl -sSLo cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+          curl -fsSLo cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
           unzip -q cmdline-tools.zip -d "$ANDROID_HOME/cmdline-tools"
           mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
           yes | sdkmanager --licenses
