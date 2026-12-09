@@ -29,10 +29,10 @@ import java.io.File
 //
 // Traffic flow:
 //   Apps -> Android TUN (26.26.26.1/24) -> hev-socks5-tunnel (in-process,
-//   JNI) -> sing-box SOCKS (127.0.0.1:10808) -> selected server
-//   (VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC / WireGuard)
+//   JNI) -> V2Ray SOCKS (127.0.0.1:10808) -> selected server
+//   (VMess / VLESS / Trojan / Shadowsocks / Hysteria2 / SOCKS / HTTP)
 //
-// The sing-box core runs the SOCKS inbound; hev-socks5-tunnel bridges the
+// The V2Ray core runs the SOCKS inbound; hev-socks5-tunnel bridges the
 // TUN file descriptor to that SOCKS proxy inside this process (no
 // external binary, no fd passing over a socket). The TUN fd is handed
 // to hev directly via JNI — but hev does NOT close a caller-supplied
@@ -40,7 +40,7 @@ import java.io.File
 // keeps the raw fd (tunRawFd) and closes it in stopTunnel(); without
 // that the TUN stays up after Disconnect and all traffic is blackholed.
 //
-// IMPORTANT — no protect() in the libbox API: the core runs
+// IMPORTANT — no protect() in the libv2ray CoreController API: the core runs
 // inside the app process, so the app's own package is excluded from
 // the VPN (addDisallowedApplication(packageName)) — that is how the
 // core's outbound sockets bypass the tunnel instead of looping
@@ -48,10 +48,10 @@ import java.io.File
 // they must stay reachable), and the public-IP lookup goes through
 // the SOCKS proxy instead (see VpnManager.refreshIp).
 //
-// Speed display: this libbox API exposes NO per-outbound byte
-// counters, so the 1-second poll diffs HevTunnel.TProxyGetStats()
-// (cumulative [tx_packets, tx_bytes, rx_packets, rx_bytes]) instead
-// of core.uplinkBytes()/downlinkBytes() (which return 0).
+// Speed display: the 1-second poll diffs HevTunnel.TProxyGetStats()
+// (cumulative [tx_packets, tx_bytes, rx_packets, rx_bytes]) — the
+// tunnel-level truth — rather than core.uplinkBytes()/downlinkBytes()
+// (queryStats on the "proxy" tag), so a dead core cannot fake speed.
 //
 // The core never sees a server link except the one selected server,
 // kept in memory only for the lifetime of the connection.
@@ -152,17 +152,22 @@ class AioVpnService : VpnService() {
         }
         val parsed = ServerLinkParser.parse(link)
         if (parsed == null) {
-            VpnManager.setState(VpnManager.VpnState.Error("server_config"))
+            // A protocol the V2Ray core genuinely cannot do (TUIC,
+            // WireGuard, Reality, xhttp, Hysteria2+obfs) gets its own
+            // error code so the UI can say "unsupported" instead of
+            // "bad server config".
+            val code = if (ServerLinkParser.isUnsupportedProtocol(link)) "unsupported_protocol" else "server_config"
+            VpnManager.setState(VpnManager.VpnState.Error(code))
             stopSelf()
             return
         }
         if (abortIfStopping()) return
-        val config = SingBoxConfigBuilder.build(parsed, dnsServers)
+        val config = V2RayConfigBuilder.build(parsed, dnsServers)
         currentServerName = serverName
 
         // 1) Establish the TUN interface. The app's own package is
-        // excluded so the sing-box core's sockets bypass the tunnel
-        // (see the header comment — no protect() in the libbox API).
+        // excluded so the V2Ray core's sockets bypass the tunnel
+        // (see the header comment — no protect() in the libv2ray API).
         val builder = Builder()
             .setSession("AIO HUB PSM")
             .setMtu(1500)
@@ -199,8 +204,8 @@ class AioVpnService : VpnService() {
         // refreshes the notification text to "Connected".
         startForegroundNotification(serverName)
 
-        // 2) Start the sing-box core (SOCKS inbound on 127.0.0.1:10808).
-        val coreInstance = SingBoxCore(applicationContext)
+        // 2) Start the V2Ray core (SOCKS inbound on 127.0.0.1:10808).
+        val coreInstance = LibV2RayCore(applicationContext)
         if (!coreInstance.start(config)) {
             VpnManager.setState(VpnManager.VpnState.Error("core_start"))
             stopTunnel(graceful = false)
@@ -245,7 +250,7 @@ class AioVpnService : VpnService() {
     /**
      * hev-socks5-tunnel YAML config. The tunnel endpoint is 26.26.26.2
      * (the phone side of the TUN is 26.26.26.1, set in the Builder);
-     * the SOCKS proxy is the sing-box core on 127.0.0.1:10808.
+     * the SOCKS proxy is the V2Ray core on 127.0.0.1:10808.
      */
     private fun hevConfigYaml(): String = """
         tunnel:
@@ -255,7 +260,7 @@ class AioVpnService : VpnService() {
           ipv6: 'fc00::2'
         socks5:
           address: 127.0.0.1
-          port: ${SingBoxConfigBuilder.SOCKS_PORT}
+          port: ${V2RayConfigBuilder.SOCKS_PORT}
           udp: 'udp'
     """.trimIndent()
 

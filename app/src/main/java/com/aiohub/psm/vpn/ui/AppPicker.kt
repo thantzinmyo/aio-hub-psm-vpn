@@ -41,7 +41,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.aiohub.psm.vpn.R
-import com.aiohub.psm.vpn.ui.theme.Gold
+import com.aiohub.psm.vpn.ui.theme.Accent
+import com.aiohub.psm.vpn.ui.theme.AccentText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -135,7 +136,7 @@ fun AppPickerDialog(
                         horizontalArrangement = Arrangement.Center,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        CircularProgressIndicator(color = Gold, modifier = Modifier.size(24.dp))
+                        CircularProgressIndicator(color = AccentText(), modifier = Modifier.size(24.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(stringResource(R.string.apps_loading))
                     }
@@ -160,7 +161,7 @@ fun AppPickerDialog(
                                     Text(
                                         app.packageName,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
                                     )
                                 }
                                 Checkbox(
@@ -170,7 +171,7 @@ fun AppPickerDialog(
                                             if (on) add(app.packageName) else remove(app.packageName)
                                         }
                                     },
-                                    colors = CheckboxDefaults.colors(checkedColor = Gold)
+                                    colors = CheckboxDefaults.colors(checkedColor = Accent())
                                 )
                             }
                         }
@@ -180,7 +181,7 @@ fun AppPickerDialog(
         },
         confirmButton = {
             TextButton(onClick = { onSave(selected) }) {
-                Text(stringResource(R.string.save), fontWeight = FontWeight.Bold, color = Gold)
+                Text(stringResource(R.string.save), fontWeight = FontWeight.Bold, color = AccentText())
             }
         },
         dismissButton = {

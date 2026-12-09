@@ -7,6 +7,7 @@ import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,13 +25,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Group
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.ui.graphics.Color
@@ -67,9 +75,15 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.aiohub.psm.vpn.BuildConfig
 import com.aiohub.psm.vpn.R
-import com.aiohub.psm.vpn.ui.theme.DangerRed
-import com.aiohub.psm.vpn.ui.theme.Gold
-import com.aiohub.psm.vpn.ui.theme.SuccessGreen
+import com.aiohub.psm.vpn.ui.theme.Accent
+import com.aiohub.psm.vpn.ui.theme.AccentPalettes
+import com.aiohub.psm.vpn.ui.theme.AccentText
+import com.aiohub.psm.vpn.ui.theme.DangerText
+import com.aiohub.psm.vpn.ui.theme.LocalAccentPalette
+import com.aiohub.psm.vpn.ui.theme.LocalDarkTheme
+import com.aiohub.psm.vpn.ui.theme.OnAccent
+import com.aiohub.psm.vpn.ui.theme.SuccessText
+import com.aiohub.psm.vpn.ui.theme.settingsRowIconColor
 
 // =====================================================================
 // Redeem, Settings, Contact
@@ -113,8 +127,8 @@ fun RedeemScreen(viewModel: MainViewModel) {
         // Premium status on this screen too (v1.1.1).
         if (premium.isPremium) {
             Card(
-                modifier = Modifier.fillMaxWidth().border(1.dp, Gold.copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
-                colors = CardDefaults.cardColors(containerColor = Gold.copy(alpha = 0.28f)),
+                modifier = Modifier.fillMaxWidth().border(1.dp, Accent().copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
+                colors = CardDefaults.cardColors(containerColor = Accent().copy(alpha = 0.28f)),
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Column(Modifier.padding(16.dp)) {
@@ -144,7 +158,7 @@ fun RedeemScreen(viewModel: MainViewModel) {
                     Text(
                         stringResource(R.string.not_premium_yet),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
                     )
                 }
             }
@@ -175,7 +189,7 @@ fun RedeemScreen(viewModel: MainViewModel) {
                 Text(
                     stringResource(R.string.one_device_note),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
                 )
             }
         }
@@ -206,7 +220,7 @@ fun RedeemScreen(viewModel: MainViewModel) {
         when (val state = redeemState) {
             is RedeemUiState.Loading -> {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                    CircularProgressIndicator(color = Gold, modifier = Modifier.size(28.dp))
+                    CircularProgressIndicator(color = AccentText(), modifier = Modifier.size(28.dp))
                     Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.redeeming))
                 }
@@ -214,7 +228,7 @@ fun RedeemScreen(viewModel: MainViewModel) {
             is RedeemUiState.Success -> {
                 Text(
                     stringResource(R.string.redeem_success, state.daysLeft),
-                    color = SuccessGreen,
+                    color = SuccessText(),
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -225,7 +239,7 @@ fun RedeemScreen(viewModel: MainViewModel) {
                         "empty_code" -> stringResource(R.string.empty_code)
                         else -> state.message // backend message (already in Myanmar)
                     },
-                    color = DangerRed,
+                    color = DangerText(),
                     fontWeight = FontWeight.Bold
                 )
             }
@@ -239,7 +253,7 @@ fun RedeemScreen(viewModel: MainViewModel) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
-                    containerColor = Gold.copy(alpha = 0.12f)
+                    containerColor = Accent().copy(alpha = 0.12f)
                 ),
                 shape = RoundedCornerShape(16.dp)
             ) {
@@ -265,7 +279,7 @@ fun RedeemScreen(viewModel: MainViewModel) {
                     Text(
                         stringResource(R.string.code_used_note),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
                     )
                 }
             }
@@ -303,7 +317,7 @@ private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Un
         Switch(
             checked = checked,
             onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedThumbColor = Gold)
+            colors = SwitchDefaults.colors(checkedThumbColor = Accent())
         )
     }
 }
@@ -319,17 +333,82 @@ private fun SettingsItemLabel(text: String) {
     )
 }
 
+/**
+ * Sub-screen header (v1.4.4): back arrow + title. Every Settings
+ * drill-in sub-screen (including Contact) starts with this; the
+ * system back button pops the sub-screen the same way.
+ */
 @Composable
-fun SettingsScreen(viewModel: MainViewModel) {
-    val language by viewModel.language.collectAsState()
-    val theme by viewModel.theme.collectAsState()
-    val prefs = viewModel.prefs
+private fun SubScreenHeader(title: String, onBack: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+        }
+        Spacer(Modifier.width(4.dp))
+        Text(
+            title,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
 
-    var autoConnect by remember { mutableStateOf(prefs.autoConnect) }
-    var killSwitch by remember { mutableStateOf(prefs.killSwitch) }
-    var dns by remember { mutableStateOf(prefs.customDns) }
-    var splitTunnel by remember { mutableStateOf(prefs.splitTunnelApps) }
+/**
+ * One Settings menu row (v1.4.4): a multi-colour icon in a tinted
+ * disc (the icon colour derives from the chosen theme colour — see
+ * settingsRowIconColor), a bold title, and a chevron. Tapping opens
+ * the row's own sub-screen.
+ */
+@Composable
+private fun SettingsMenuRow(
+    title: String,
+    icon: ImageVector,
+    hueOffset: Float,
+    onClick: () -> Unit
+) {
+    val palette = LocalAccentPalette.current
+    val darkTheme = LocalDarkTheme.current
+    val iconColor = settingsRowIconColor(palette, darkTheme, hueOffset)
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, Accent().copy(alpha = 0.35f)),
+        onClick = onClick
+    ) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .background(iconColor.copy(alpha = 0.16f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = null, tint = iconColor, modifier = Modifier.size(26.dp))
+            }
+            Spacer(Modifier.width(14.dp))
+            Text(title, modifier = Modifier.weight(1f), fontWeight = FontWeight.Bold)
+            Icon(
+                Icons.Filled.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
+            )
+        }
+    }
+}
 
+/**
+ * Settings (v1.4.4): a clean drill-in menu — five rows, each opening
+ * its own sub-screen. The content of the four v1.4.0 sections is
+ * preserved, just reorganised; no setting was removed. Contact moved
+ * here from the removed bottom tab.
+ *
+ * Row icons (hue offset from the theme colour — verified contrast
+ * ≥ 3.5 in both themes): Appearance 0 (Palette), Connection 55
+ * (Wifi), Privacy & Apps 110 (Shield), About 200 (Info),
+ * Contact 290 (Contacts).
+ */
+@Composable
+fun SettingsScreen(viewModel: MainViewModel, onNavigate: (String) -> Unit) {
     Column(
         Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())
     ) {
@@ -339,22 +418,61 @@ fun SettingsScreen(viewModel: MainViewModel) {
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.primary
         )
+        Spacer(Modifier.height(12.dp))
+        SettingsMenuRow(
+            stringResource(R.string.settings_section_appearance),
+            Icons.Filled.Palette, 0f
+        ) { onNavigate(Screen.SettingsAppearance.route) }
+        SettingsMenuRow(
+            stringResource(R.string.settings_section_connection),
+            Icons.Filled.Wifi, 55f
+        ) { onNavigate(Screen.SettingsConnection.route) }
+        SettingsMenuRow(
+            stringResource(R.string.settings_section_privacy),
+            Icons.Filled.Shield, 110f
+        ) { onNavigate(Screen.SettingsPrivacy.route) }
+        SettingsMenuRow(
+            stringResource(R.string.settings_section_about),
+            Icons.Filled.Info, 200f
+        ) { onNavigate(Screen.SettingsAbout.route) }
+        SettingsMenuRow(
+            stringResource(R.string.contact),
+            Icons.Filled.Contacts, 290f
+        ) { onNavigate(Screen.Contact.route) }
+    }
+}
 
-        // Appearance (v1.4.0): language + theme.
-        SectionLabel(stringResource(R.string.settings_section_appearance))
+/** Appearance sub-screen: language + theme + theme colour (v1.4.4). */
+@Composable
+fun AppearanceSettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
+    val language by viewModel.language.collectAsState()
+    val theme by viewModel.theme.collectAsState()
+    val themeColor by viewModel.themeColor.collectAsState()
+
+    Column(
+        Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())
+    ) {
+        SubScreenHeader(stringResource(R.string.settings_section_appearance), onBack)
+
         SettingsItemLabel(stringResource(R.string.language))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(
                 selected = language == "my",
                 onClick = { viewModel.setLanguage("my") },
                 label = { Text(stringResource(R.string.language_myanmar)) },
-                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Gold)
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = Accent(),
+                    selectedLabelColor = OnAccent()
+                )
             )
             FilterChip(
                 selected = language == "en",
                 onClick = { viewModel.setLanguage("en") },
                 label = { Text(stringResource(R.string.language_english)) },
-                colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Gold)
+                colors = FilterChipDefaults.filterChipColors(
+                    selectedContainerColor = Accent(),
+                    selectedLabelColor = OnAccent()
+                )
             )
         }
 
@@ -366,13 +484,79 @@ fun SettingsScreen(viewModel: MainViewModel) {
                         selected = theme == value,
                         onClick = { viewModel.setTheme(value) },
                         label = { Text(stringResource(labelRes)) },
-                        colors = FilterChipDefaults.filterChipColors(selectedContainerColor = Gold)
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Accent(),
+                            selectedLabelColor = OnAccent()
+                        )
                     )
                 }
         }
 
-        // Connection (v1.4.0): auto-connect, kill switch, custom DNS.
-        SectionLabel(stringResource(R.string.settings_section_connection))
+        // Theme Colour (v1.4.4): the same 5 colours as the Calendar
+        // app. Choosing one changes the accent AND the icon colours
+        // app-wide (buttons, tabs, highlights, Settings icons) in
+        // both themes. Persisted in prefs (themeColor) and applied
+        // everywhere on launch; default GOLD.
+        SettingsItemLabel(stringResource(R.string.theme_color))
+        AccentPalettes.forEach { palette ->
+            val selected = themeColor == palette.id
+            val nameRes = when (palette.id) {
+                "red" -> R.string.theme_red
+                "blue" -> R.string.theme_blue
+                "jade" -> R.string.theme_jade
+                "thingyan" -> R.string.theme_thingyan
+                else -> R.string.theme_gold
+            }
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(
+                    1.dp,
+                    if (selected) Accent() else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f)
+                ),
+                onClick = { viewModel.setThemeColor(palette.id) }
+            ) {
+                Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .background(palette.accent, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (selected) {
+                            Icon(
+                                Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = palette.onAccent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(14.dp))
+                    Text(
+                        stringResource(nameRes),
+                        modifier = Modifier.weight(1f),
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Connection sub-screen: auto-connect, kill switch, custom DNS. */
+@Composable
+fun ConnectionSettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
+    val prefs = viewModel.prefs
+    var autoConnect by remember { mutableStateOf(prefs.autoConnect) }
+    var killSwitch by remember { mutableStateOf(prefs.killSwitch) }
+    var dns by remember { mutableStateOf(prefs.customDns) }
+
+    Column(
+        Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())
+    ) {
+        SubScreenHeader(stringResource(R.string.settings_section_connection), onBack)
         SwitchRow(stringResource(R.string.auto_connect), autoConnect) {
             autoConnect = it
             viewModel.setAutoConnect(it)
@@ -391,9 +575,19 @@ fun SettingsScreen(viewModel: MainViewModel) {
             singleLine = true,
             shape = RoundedCornerShape(12.dp)
         )
+    }
+}
 
-        // Privacy & Apps (v1.4.0): split tunnel.
-        SectionLabel(stringResource(R.string.settings_section_privacy))
+/** Privacy & Apps sub-screen: split tunnel + app picker. */
+@Composable
+fun PrivacySettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
+    val prefs = viewModel.prefs
+    var splitTunnel by remember { mutableStateOf(prefs.splitTunnelApps) }
+
+    Column(
+        Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())
+    ) {
+        SubScreenHeader(stringResource(R.string.settings_section_privacy), onBack)
         SettingsItemLabel(stringResource(R.string.split_tunnel))
         OutlinedTextField(
             value = splitTunnel,
@@ -427,9 +621,17 @@ fun SettingsScreen(viewModel: MainViewModel) {
                 onDismiss = { showAppPicker = false }
             )
         }
+    }
+}
 
-        // About (v1.4.0): refresh + version.
-        SectionLabel(stringResource(R.string.settings_section_about))
+/** About sub-screen: refresh + version. */
+@Composable
+fun AboutSettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())
+    ) {
+        SubScreenHeader(stringResource(R.string.settings_section_about), onBack)
+        Spacer(Modifier.height(12.dp))
         GoldButton(stringResource(R.string.refresh), onClick = {
             viewModel.refreshStatus()
             viewModel.refreshServers()
@@ -438,7 +640,7 @@ fun SettingsScreen(viewModel: MainViewModel) {
         Text(
             "${stringResource(R.string.version)} ${BuildConfig.VERSION_NAME}",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f)
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f)
         )
     }
 }
@@ -454,18 +656,18 @@ private fun ContactCard(
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = RoundedCornerShape(16.dp),
-        border = BorderStroke(1.dp, Gold.copy(alpha = 0.35f)),
+        border = BorderStroke(1.dp, Accent().copy(alpha = 0.35f)),
         onClick = { openLink(context, url) }
     ) {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            // Gold-tinted icon disc, so the row reads as a tappable card.
+            // Accent-tinted icon disc, so the row reads as a tappable card.
             Box(
                 modifier = Modifier
                     .size(48.dp)
-                    .background(Gold.copy(alpha = 0.16f), CircleShape),
+                    .background(Accent().copy(alpha = 0.16f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, contentDescription = null, tint = Gold, modifier = Modifier.size(26.dp))
+                Icon(icon, contentDescription = null, tint = AccentText(), modifier = Modifier.size(26.dp))
             }
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
@@ -475,14 +677,14 @@ private fun ContactCard(
             Icon(
                 Icons.Filled.ChevronRight,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
             )
         }
     }
 }
 
 @Composable
-fun ContactScreen(viewModel: MainViewModel) {
+fun ContactScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     val context = LocalContext.current
     // Result of a manual update check (v1.3.3): show once as a Toast.
     val updateCheckMessage by viewModel.updateCheckMessage.collectAsState()
@@ -501,12 +703,7 @@ fun ContactScreen(viewModel: MainViewModel) {
     Column(
         Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())
     ) {
-        Text(
-            stringResource(R.string.contact),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onBackground
-        )
+        SubScreenHeader(stringResource(R.string.contact), onBack)
         Spacer(Modifier.height(12.dp))
         Text(
             stringResource(R.string.about_text),
@@ -526,7 +723,7 @@ fun ContactScreen(viewModel: MainViewModel) {
         Button(
             onClick = { viewModel.checkForUpdate(manual = true) },
             modifier = Modifier.fillMaxWidth(),
-            colors = ButtonDefaults.buttonColors(containerColor = Gold, contentColor = Color.Black),
+            colors = ButtonDefaults.buttonColors(containerColor = Accent(), contentColor = OnAccent()),
             shape = RoundedCornerShape(14.dp),
             contentPadding = PaddingValues(vertical = 14.dp)
         ) {
@@ -538,12 +735,12 @@ fun ContactScreen(viewModel: MainViewModel) {
         Text(
             "${stringResource(R.string.version)} ${BuildConfig.VERSION_NAME}",
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f),
             modifier = Modifier.fillMaxWidth(),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center
         )
         Spacer(Modifier.height(20.dp))
-        // Services as gold chips instead of a dim one-line footer.
+        // Services as accent chips instead of a dim one-line footer.
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
@@ -554,7 +751,7 @@ fun ContactScreen(viewModel: MainViewModel) {
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
-                        .background(Gold.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
+                        .background(Accent().copy(alpha = 0.14f), RoundedCornerShape(20.dp))
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                 )
             }
@@ -568,12 +765,12 @@ fun ContactScreen(viewModel: MainViewModel) {
             Text(
                 stringResource(R.string.developer_by),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f)
             )
             Text(
                 stringResource(R.string.products_by),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f)
             )
         }
     }

@@ -28,8 +28,8 @@ import com.aiohub.psm.vpn.data.ServerInfo
 //     are dropped — premium-ness is shown by the FREE/Premium badge,
 //     not the name.
 //  3. Protocol labels are always the same short form: VLESS, VMess,
-//     Trojan, Shadowsocks (SS → Shadowsocks), SSR, WireGuard,
-//     Hysteria2, Hysteria, TUIC.
+//     Trojan, Shadowsocks (SS → Shadowsocks), SSR, SOCKS,
+//     Hysteria2, Hysteria.
 //  4. Rebuild as "CC [VIP n | n] · Protocol", omitting any part that
 //     is missing — but ONLY when a country plus at least one of
 //     (number, VIP, protocol) was found.
@@ -234,12 +234,11 @@ private val PROTOCOL_LABELS = mapOf(
     "TROJAN" to "Trojan",
     "SSR" to "SSR",
     "SHADOWSOCKSR" to "SSR",
-    "WIREGUARD" to "WireGuard",
-    "WG" to "WireGuard",
+    "SOCKS" to "SOCKS",
+    "SOCKS5" to "SOCKS",
     "HYSTERIA2" to "Hysteria2",
     "HY2" to "Hysteria2",
-    "HYSTERIA" to "Hysteria",
-    "TUIC" to "TUIC"
+    "HYSTERIA" to "Hysteria"
 )
 
 /** Transport words that carry no identity — dropped, never shown. */

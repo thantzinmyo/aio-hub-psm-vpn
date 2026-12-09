@@ -52,12 +52,12 @@ object PingTester {
                         is ParsedServer.Vmess -> ping(parsed.address, parsed.port)
                         is ParsedServer.Shadowsocks -> ping(parsed.address, parsed.port)
                         is ParsedServer.Trojan -> ping(parsed.address, parsed.port)
-                        // Hysteria2 / TUIC / WireGuard (v1.4.0) are UDP/QUIC-only:
-                        // a TCP connect cannot measure them, so they report -1
+                        is ParsedServer.Socks -> ping(parsed.address, parsed.port)
+                        is ParsedServer.Http -> ping(parsed.address, parsed.port)
+                        // Hysteria2 (v1.4.0) is UDP/QUIC-only: a TCP
+                        // connect cannot measure it, so it reports -1
                         // (shown as "—") until a UDP/QUIC probe exists.
                         is ParsedServer.Hysteria2 -> -1L
-                        is ParsedServer.Tuic -> -1L
-                        is ParsedServer.WireGuard -> -1L
                         null -> -1L
                     }
                     server.name to ms

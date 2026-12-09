@@ -38,6 +38,12 @@
     <string name="theme_dark">Dark</string>
     <string name="theme_light">Light</string>
     <string name="theme_system">System</string>
+    <string name="theme_color">Theme Color</string>
+    <string name="theme_gold">Gold</string>
+    <string name="theme_red">Red</string>
+    <string name="theme_blue">Blue</string>
+    <string name="theme_jade">Jade</string>
+    <string name="theme_thingyan">Thingyan</string>
     <string name="auto_connect">Auto Connect</string>
     <string name="kill_switch">Kill Switch</string>
     <string name="custom_dns">Custom DNS</string>
@@ -58,12 +64,14 @@
     <string name="exit_message">Do you want to exit AIO HUB PSM?</string>
     <string name="exit_keep_vpn">The VPN will keep running in the background.</string>
     <string name="exit">Exit</string>
+    <string name="back">Back</string>
     <string name="cancel">Cancel</string>
     <string name="device_not_secure">This device is not secure (rooted or emulator). VPN is blocked.</string>
     <string name="core_start_failed">Could not start the VPN core. Please try again.</string>
     <string name="hev_missing">Tunnel library is missing. Reinstall the app.</string>
     <string name="hev_start_failed">Could not start the tunnel.</string>
     <string name="server_config_error">This server config is invalid.</string>
+    <string name="unsupported_protocol_error">This server type is not supported by the VPN core.</string>
     <string name="vpn_permission_error">VPN permission was not granted.</string>
     <string name="speed_up">↑ Upload</string>
     <string name="speed_down">↓ Download</string>
@@ -112,9 +120,6 @@
     <!-- v1.2.0: server ping, fastest server, favorites, data usage, expiry reminder, credits -->
     <string name="ping">Ping</string>
     <string name="test_ping">Test ping</string>
-    <string name="fastest_server">Fastest</string>
-    <string name="finding_fastest">Finding the fastest server…</string>
-    <string name="fastest_failed">Could not measure server speeds. Please try again.</string>
     <string name="favorite">Favorite</string>
     <string name="data_usage">Data used</string>
     <string name="session">Session</string>

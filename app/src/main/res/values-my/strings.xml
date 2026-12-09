@@ -38,6 +38,12 @@
     <string name="theme_dark">အမှောင်</string>
     <string name="theme_light">အလင်း</string>
     <string name="theme_system">စနစ်အတိုင်း</string>
+    <string name="theme_color">Theme အရောင်</string>
+    <string name="theme_gold">ရွှေ</string>
+    <string name="theme_red">အနီ</string>
+    <string name="theme_blue">အပြာ</string>
+    <string name="theme_jade">ကျောက်စိမ်း</string>
+    <string name="theme_thingyan">သင်္ကြန်</string>
     <string name="auto_connect">Auto Connect</string>
     <string name="kill_switch">Kill Switch</string>
     <string name="custom_dns">Custom DNS</string>
@@ -58,12 +64,14 @@
     <string name="exit_message">AIO HUB PSM ကနေ ထွက်ချင်ပါသလား?</string>
     <string name="exit_keep_vpn">VPN က နောက်ကွယ်မှာ ဆက်ချိတ်ထားပါမယ်။</string>
     <string name="exit">ထွက်မည်</string>
+    <string name="back">နောက်သို့</string>
     <string name="cancel">မလုပ်တော့ပါ</string>
     <string name="device_not_secure">ဒီ Device က လုံခြုံမှု မရှိပါ (root လုပ်ထားတာ ဒါမှမဟုတ် emulator)။ VPN ချိတ်လို့ မရပါ။</string>
     <string name="core_start_failed">VPN core စလို့ မရပါ။ ထပ်ကြိုးစားကြည့်ပါ။</string>
     <string name="hev_missing">Tunnel library မရှိပါ။ App ကို ပြန်သွင်းပါ။</string>
     <string name="hev_start_failed">Tunnel စလို့ မရပါ။</string>
     <string name="server_config_error">ဒီဆာဗာ config မမှန်ပါ။</string>
+    <string name="unsupported_protocol_error">ဒီဆာဗာ အမျိုးအစားကို VPN core က မထောက်ပံ့ပါ။</string>
     <string name="vpn_permission_error">VPN ခွင့်ပြုချက် မရပါ။</string>
     <string name="speed_up">↑ တင်ခြင်း</string>
     <string name="speed_down">↓ ဒေါင်းခြင်း</string>
@@ -112,9 +120,6 @@
     <!-- v1.2.0: server ping, fastest server, favorites, data usage, expiry reminder, credits -->
     <string name="ping">Ping</string>
     <string name="test_ping">Ping စမ်းမယ်</string>
-    <string name="fastest_server">အမြန်ဆုံး</string>
-    <string name="finding_fastest">အမြန်ဆုံး server ကိုရှာနေတယ်…</string>
-    <string name="fastest_failed">Server speed တိုင်းလို့ မရပါ။ ထပ်ကြိုးစားကြည့်ပါ။</string>
     <string name="favorite">အကြိုက်</string>
     <string name="data_usage">သုံးထားတဲ့ Data</string>
     <string name="session">ဒီတစ်ခါ</string>

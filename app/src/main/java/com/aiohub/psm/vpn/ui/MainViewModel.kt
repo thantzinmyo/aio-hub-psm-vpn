@@ -167,8 +167,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         link.startsWith("ss://") -> "SS"
         link.startsWith("trojan://") || link.startsWith("vtrojan://") -> "Trojan"
         link.startsWith("hysteria2://") || link.startsWith("hy2://") -> "Hysteria2"
-        link.startsWith("tuic://") -> "TUIC"
-        link.startsWith("wireguard://") || link.startsWith("wg://") -> "WireGuard"
+        link.startsWith("socks://") || link.startsWith("socks5://") -> "SOCKS"
+        link.startsWith("http://") -> "HTTP"
         else -> ""
     }
 
@@ -187,16 +187,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * Add one pasted key. Returns null on success, or an error key
-     * ("empty_key" / "invalid_key" / "key_already_added") for the UI
-     * to show. A link whose protocol Reality is unparsable also
-     * lands on "invalid_key" (its security type is unsupported).
+     * ("empty_key" / "invalid_key" / "unsupported_key" /
+     * "key_already_added") for the UI to show. A link whose protocol
+     * the V2Ray core cannot do (TUIC, WireGuard, Reality, xhttp,
+     * Hysteria2+obfs) lands on "unsupported_key".
      */
     fun addCustomKey(link: String): String? {
         val raw = link.trim()
         if (raw.isBlank()) return "empty_key"
-        // Reality links parse as null (unsupported security) — give
-        // them their own error instead of the generic "invalid key".
-        if (raw.startsWith("vless://") && raw.lowercase().contains("security=reality")) {
+        if (ServerLinkParser.isUnsupportedProtocol(raw)) {
             return "unsupported_key"
         }
         ServerLinkParser.parse(raw) ?: return "invalid_key"
@@ -417,9 +416,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     // v1.4.1: no fastest-server auto-connect happens anywhere on
     // sub-add / reload, and the bootstrap tunnel is disconnected
     // the moment the reload finishes. The manual "Fastest" button
-    // (connectToFastest, user-initiated) is untouched, and the
+    // (connectToFastest, user-initiated) was REMOVED in v1.4.4
+    // (Alexander, 2026-12-09) along with its selection path, and the
     // Settings auto-connect switch (boot / app-open) is a separate
-    // feature and is also untouched.
+    // feature and is untouched.
 
     /** True when the VPN is up or coming up — background work must never disturb it. */
     private fun isVpnActive(): Boolean {
@@ -597,6 +597,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _theme = MutableStateFlow(prefs.theme)
     val theme: StateFlow<String> = _theme.asStateFlow()
 
+    private val _themeColor = MutableStateFlow(prefs.themeColor)
+    val themeColor: StateFlow<String> = _themeColor.asStateFlow()
+
     private val _language = MutableStateFlow(prefs.language)
     val language: StateFlow<String> = _language.asStateFlow()
 
@@ -696,55 +699,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (next.contains(name)) next.remove(name) else next.add(name)
         _favorites.value = next
         prefs.favoriteServers = next.joinToString(",")
-    }
-
-    // ---- Fastest server (v1.2.0) ------------------------------------
-    private val _findingFastest = MutableStateFlow(false)
-    val findingFastest: StateFlow<Boolean> = _findingFastest.asStateFlow()
-
-    /** Error key for the fastest-server run (shown as a Toast once). */
-    private val _fastestError = MutableStateFlow<String?>(null)
-    val fastestError: StateFlow<String?> = _fastestError.asStateFlow()
-
-    fun clearFastestError() { _fastestError.value = null }
-
-    /**
-     * Ping every unlocked server and connect to the one with the
-     * lowest latency. If already connected to a different server this
-     * switches (stop old, start new) via trySwitchServer's path.
-     */
-    fun connectToFastest() {
-        if (_findingFastest.value) return
-        viewModelScope.launch {
-            _findingFastest.value = true
-            val pings = PingTester.pingAll(_servers.value + _customServers.value.map { it.toServerInfo() })
-            _pingMs.value = pings
-            _findingFastest.value = false
-            // Only servers the device may actually use (unlocked +
-            // pinged successfully) are candidates — and a free server
-            // whose daily 2 hours is already used up is not one.
-            // (Pure check here — canConnect() would also pop the
-            // Redeem dialog, which must only appear when the user
-            // actually tries the used-up free server.)
-            val best = pings.entries
-                .filter { it.value > 0 }
-                .sortedBy { it.value }
-                .mapNotNull { repository.findByName(it.key) }
-                .firstOrNull { server ->
-                    val locked = server.locked || (!server.free && !premium.value.isPremium)
-                    val freeBlocked = server.free && !premium.value.isPremium && freeRemainingSeconds() <= 0L
-                    !locked && server.link.isNotBlank() && !freeBlocked
-                }
-            if (best == null) {
-                _fastestError.value = "fastest_failed"
-                return@launch
-            }
-            if (!trySwitchServer(best)) {
-                // Not connected — select it and connect straight away.
-                selectServer(best.name)
-                VpnManager.start(getApplication(), best, prefs, repository)
-            }
-        }
     }
 
     // ---- Server switching (v1.2.0) ----------------------------------
@@ -933,22 +887,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _serversLoading.value = true
             _serversError.value = ""
-            repository.refresh(deviceId)
-                .onSuccess { list ->
-                    _servers.value = list
-                    _premium.value = _premium.value.copy(isPremium = repository.isPremium)
-                    // Keep the hidden bootstrap link fresh from the
-                    // same Backend list (see BootstrapServerStore).
-                    bootstrapStore.syncFromServers(list)
-                    if (_selectedServerName.value.isBlank()) {
-                        repository.freeServer()?.let { selectServer(it.name) }
+            try {
+                // (v1.4.4) bootstrap-only: bring up the hidden
+                // bootstrap tunnel first when the VPN is down, so
+                // this reload runs over it (see addSubscription).
+                // The tunnel is torn down in the finally below.
+                acquireBootstrapForReload()
+                repository.refresh(deviceId)
+                    .onSuccess { list ->
+                        _servers.value = list
+                        _premium.value = _premium.value.copy(isPremium = repository.isPremium)
+                        // Keep the hidden bootstrap link fresh from the
+                        // same Backend list (see BootstrapServerStore).
+                        bootstrapStore.syncFromServers(list)
+                        if (_selectedServerName.value.isBlank()) {
+                            repository.freeServer()?.let { selectServer(it.name) }
+                        }
                     }
-                }
-                .onFailure {
-                    _serversError.value = "network"
-                    AppLog.e("ViewModel", "servers refresh failed", it)
-                }
-            _serversLoading.value = false
+                    .onFailure {
+                        _serversError.value = "network"
+                        AppLog.e("ViewModel", "servers refresh failed", it)
+                    }
+            } finally {
+                // (v1.4.4) the reload is over — success, empty
+                // result, failure or cancellation. Release the
+                // bootstrap tunnel (see addSubscription's finally).
+                withContext(NonCancellable) { releaseBootstrapForReload() }
+                _serversLoading.value = false
+            }
         }
     }
 
@@ -991,6 +957,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setTheme(theme: String) {
         prefs.theme = theme
         _theme.value = theme
+    }
+
+    /** Theme colour (v1.4.4): "gold" | "red" | "blue" | "jade" | "thingyan". */
+    fun setThemeColor(themeColor: String) {
+        prefs.themeColor = themeColor
+        _themeColor.value = themeColor
     }
 
     fun setLanguage(language: String) {

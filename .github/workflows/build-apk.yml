@@ -6,14 +6,20 @@ name: Build APK
 #
 # Why CI builds it: the author's own machine cannot run Gradle's
 # client<->daemon localhost link, so the build runs here instead.
-# Two native pieces are built fresh on every run (they are NOT committed
+# One native piece is built fresh on every run (it is NOT committed
 # to the repo):
-#   - libbox.aar (sing-box v1.14.8, the VPN core since v1.4.1) — built
-#     from source with Go + SagerNet gomobile (see "Build libbox.aar").
 #   - libhev-socks5-tunnel.so — built from source with the Android NDK.
+# The other native piece is COMMITTED to the repo, SPLIT into three
+# ~22 MB parts (app/libs/libv2ray.aar.part00/01/02 — GitHub's Git
+# Data API rejects the single 68 MB blob, so the assembled AAR is
+# git-ignored and only the parts are committed):
+#   - libv2ray.aar (V2Ray core v5.56.0, the version v1.4.0 shipped) —
+#     downloaded from 2dust/AndroidLibV2rayLite release v5.56.0 and
+#     patched with tools/PatchGoSeq.java; see app/libs/README.txt.
+#     CI reassembles the parts and verifies the SHA-256.
 # The .so files are stored deflate-compressed in the uploaded APK
-# (matching the v1.4.3 manual build; Gradle stores them uncompressed
-# by default), so the artifact is ~80 MB instead of ~221 MB.
+# (matching the v1.4.4 manual build; Gradle stores them uncompressed
+# by default), so the artifact is ~60 MB instead of ~190 MB.
 
 on:
   push:
@@ -56,55 +62,31 @@ jobs:
           unzip -q cmdline-tools.zip -d "$ANDROID_HOME/cmdline-tools"
           mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest"
           yes | sdkmanager --licenses
-          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;26.3.11579264" "ndk;28.0.13004108"
-          sdkmanager --list_installed | grep -E 'platforms;android-34|build-tools;34.0.0|ndk;26.3.11579264|ndk;28.0.13004108'
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;26.3.11579264"
+          sdkmanager --list_installed | grep -E 'platforms;android-34|build-tools;34.0.0|ndk;26.3.11579264'
 
-      - name: Set up Go 1.27
-        uses: actions/setup-go@v5
-        with:
-          go-version: '1.27'
-          cache: false
-
-      - name: Build libbox.aar from source (sing-box v1.14.8)
-        # The VPN core. Tags match the v1.4.1 manual-build AAR (verified
-        # from the shipped AAR: WireGuard / Hysteria2 / TUIC / uTLS /
-        # Clash API / naive present; gVisor / ECH absent).
-        # -checklinkname=0 is REQUIRED: sing-box uses //go:linkname
-        # to reach os.checkPidfdOnce, which Go 1.23+ rejects at
-        # link time without it (that killed run #4).
-        env:
-          # NDK 28, not 26: the naive outbound's prebuilt Cronet static
-          # lib (cronet-go) uses pointer-auth relocations that NDK 26's
-          # ld.lld rejects ("unknown relocation (315)"); NDK 28's
-          # linker understands them (that killed run #5). The hev step
-          # below still uses NDK 26.
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.0.13004108
-          GOTOOLCHAIN: local
-          CGO_ENABLED: '1'
+      - name: Reassemble libv2ray.aar from committed parts
+        # The 68 MB AAR is stored split (part00/01/02) because GitHub's
+        # Git Data API rejects the single blob; reassemble it here so
+        # the verify step below checks the real file.
         run: |
-          git clone --depth 1 --branch v1.14.8 \
-            https://github.com/SagerNet/sing-box.git /tmp/sing-box
-          cd /tmp/sing-box
-          # SagerNet's gomobile fork, at the version this sing-box
-          # release pins in its go.mod — no version guessing. Fall back
-          # to v0.1.12 if the module does not pin it.
-          GOMOBILE_VER=$(go list -m -f '{{.Version}}' github.com/sagernet/gomobile 2>/dev/null || echo v0.1.12)
-          echo "gomobile version: $GOMOBILE_VER"
-          go install "github.com/sagernet/gomobile/cmd/gomobile@$GOMOBILE_VER"
-          go install "github.com/sagernet/gomobile/cmd/gobind@$GOMOBILE_VER"
-          export PATH="$PATH:$(go env GOPATH)/bin"
-          # NOTE: gomobile v0.1.12's `init` takes NO -ndk flag
-          # (usage: `gomobile init [-openal dir]`) — it reads
-          # ANDROID_NDK_HOME from the environment instead (set above).
-          gomobile init
-          gomobile bind -v -target android -androidapi 24 \
-            -javapkg=io.nekohasekai -libname=box \
-            -o "$GITHUB_WORKSPACE/app/libs/libbox.aar" \
-            -tags with_quic,with_wireguard,with_utls,with_clash_api,with_naive_outbound \
-            -ldflags "-checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=v1.14.8 -X internal/godebug.defaultGODEBUG=multipathtcp=0 -s -w -buildid=" \
-            ./experimental/libbox
-          ls -lh "$GITHUB_WORKSPACE/app/libs/libbox.aar"
-          unzip -l "$GITHUB_WORKSPACE/app/libs/libbox.aar" | grep 'jni/.*libbox.so'
+          cat "$GITHUB_WORKSPACE/app/libs/libv2ray.aar.part00" \
+              "$GITHUB_WORKSPACE/app/libs/libv2ray.aar.part01" \
+              "$GITHUB_WORKSPACE/app/libs/libv2ray.aar.part02" \
+            > "$GITHUB_WORKSPACE/app/libs/libv2ray.aar"
+          ls -lh "$GITHUB_WORKSPACE/app/libs/libv2ray.aar"
+
+      - name: Verify libv2ray.aar (committed, V2Ray core v5.56.0)
+        # The AAR is committed to app/libs/ (see app/libs/README.txt
+        # for provenance + the go.Seq patch). CI only verifies it:
+        # present, right size, recorded SHA-256, and carrying
+        # libgojni.so for all 3 packaged ABIs + the geo assets.
+        run: |
+          AAR="$GITHUB_WORKSPACE/app/libs/libv2ray.aar"
+          test -f "$AAR" || { echo "libv2ray.aar MISSING from app/libs/"; exit 1; }
+          ls -lh "$AAR"
+          echo "cc70a84f197a4517ff00f232a6319fae2ef9a4ee1d9afeb01b8519adb6ab3448  $AAR" | sha256sum -c -
+          unzip -l "$AAR" | grep -E 'jni/(arm64-v8a|armeabi-v7a|x86_64)/libgojni.so|assets/(geoip|geosite).dat'
 
       - name: Build hev-socks5-tunnel (.so for 3 ABIs)
         env:
@@ -153,8 +135,8 @@ jobs:
           -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8"
 
       - name: Compress .so entries + zipalign
-        # Gradle stores .so files uncompressed; the v1.4.3 manual build
-        # stores them deflate-compressed (~221 MB -> ~80 MB). Re-pack
+        # Gradle stores .so files uncompressed; the v1.4.4 manual build
+        # stores them deflate-compressed (~190 MB -> ~60 MB). Re-pack
         # the unsigned APK the same way, verify every .so is deflated,
         # then zipalign so it can be signed locally afterwards.
         run: |
@@ -173,13 +155,13 @@ jobs:
           with zipfile.ZipFile(apk) as z:
               sos = [(i.filename, i.compress_type) for i in z.infolist() if i.filename.endswith('.so')]
               print(sos)
-              # libbox + hev tunnel for all 3 ABIs (6 entries) must be
+              # libgojni + hev tunnel for all 3 ABIs (6 entries) must be
               # present. Gradle also packages libandroidx.graphics.path.so
               # x3 (Compose), which the manual build omits — that is
               # fine, it just makes the total 9 instead of 6.
               expected = {f'lib/{abi}/{lib}'
                           for abi in ('arm64-v8a', 'armeabi-v7a', 'x86_64')
-                          for lib in ('libbox.so', 'libhev-socks5-tunnel.so')}
+                          for lib in ('libgojni.so', 'libhev-socks5-tunnel.so')}
               missing = expected - {f for f, _ in sos}
               assert not missing, f'missing expected .so entries: {missing}'
               assert all(t == zipfile.ZIP_DEFLATED for _, t in sos), 'NOT all .so entries are deflate-compressed'
@@ -187,14 +169,14 @@ jobs:
           PY
           "$ANDROID_HOME/build-tools/34.0.0/zipalign" -f -p 4 \
             app/build/outputs/apk/release/app-release-unsigned-packed.apk \
-            app/build/outputs/apk/release/aio-hub-psm-v1.4.3-release-unsigned.apk
+            app/build/outputs/apk/release/aio-hub-psm-v1.4.4-release-unsigned.apk
           "$ANDROID_HOME/build-tools/34.0.0/aapt2" dump badging \
-            app/build/outputs/apk/release/aio-hub-psm-v1.4.3-release-unsigned.apk | head -3
-          ls -lh app/build/outputs/apk/release/aio-hub-psm-v1.4.3-release-unsigned.apk
+            app/build/outputs/apk/release/aio-hub-psm-v1.4.4-release-unsigned.apk | head -3
+          ls -lh app/build/outputs/apk/release/aio-hub-psm-v1.4.4-release-unsigned.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: aio-hub-psm-v1.4.3-release-unsigned
-          path: app/build/outputs/apk/release/aio-hub-psm-v1.4.3-release-unsigned.apk
+          name: aio-hub-psm-v1.4.4-release-unsigned
+          path: app/build/outputs/apk/release/aio-hub-psm-v1.4.4-release-unsigned.apk
           if-no-files-found: error

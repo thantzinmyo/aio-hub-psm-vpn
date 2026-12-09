@@ -63,8 +63,8 @@ data class CustomServer(
             link.startsWith("ss://") -> "ss"
             link.startsWith("trojan://") || link.startsWith("vtrojan://") -> "trojan"
             link.startsWith("hysteria2://") || link.startsWith("hy2://") -> "hysteria2"
-            link.startsWith("tuic://") -> "tuic"
-            link.startsWith("wireguard://") || link.startsWith("wg://") -> "wireguard"
+            link.startsWith("socks://") || link.startsWith("socks5://") -> "socks"
+            link.startsWith("http://") -> "http"
             else -> ""
         }
         return ServerInfo(
@@ -233,9 +233,11 @@ fun linkDisplayName(link: String, protocolLabel: String): String {
  * Parse a subscription response body into usable links. A typical
  * subscription returns base64 of one link per line; some return
  * plain text lines. Anything that is not a vmess/vless/ss/trojan/
- * hysteria2/hy2/tuic/wireguard/wg link (config headers, Clash YAML,
- * comments) is skipped.
- * Returns only links — callers still parse each one before using it.
+ * hysteria2/hy2/socks/socks5/http link (config headers, Clash YAML,
+ * comments) is skipped. TUIC / WireGuard links are skipped too —
+ * the V2Ray core cannot run them. Returns only links — callers
+ * still parse each one before using it (which also drops Reality /
+ * xhttp / Hysteria2+obfs links the core cannot do).
  */
 fun parseSubscriptionBody(body: String): List<String> {
     val text = body.trim()
@@ -259,7 +261,7 @@ fun parseSubscriptionBody(body: String): List<String> {
             it.startsWith("vmess://") || it.startsWith("vless://") ||
                 it.startsWith("ss://") || it.startsWith("trojan://") ||
                 it.startsWith("vtrojan://") || it.startsWith("hysteria2://") ||
-                it.startsWith("hy2://") || it.startsWith("tuic://") ||
-                it.startsWith("wireguard://") || it.startsWith("wg://")
+                it.startsWith("hy2://") || it.startsWith("socks://") ||
+                it.startsWith("socks5://") || it.startsWith("http://")
         }
 }

@@ -72,19 +72,26 @@ import com.aiohub.psm.vpn.data.ServerInfo
 import com.aiohub.psm.vpn.data.UpdateDownloadReceiver
 import com.aiohub.psm.vpn.ui.ContactScreen
 import com.aiohub.psm.vpn.ui.DownloadUiState
+import com.aiohub.psm.vpn.ui.AboutSettingsScreen
+import com.aiohub.psm.vpn.ui.AppearanceSettingsScreen
+import com.aiohub.psm.vpn.ui.ConnectionSettingsScreen
+import com.aiohub.psm.vpn.ui.ContactScreen
 import com.aiohub.psm.vpn.ui.HomeScreen
 import com.aiohub.psm.vpn.ui.MainViewModel
+import com.aiohub.psm.vpn.ui.PrivacySettingsScreen
 import com.aiohub.psm.vpn.ui.RedeemScreen
 import com.aiohub.psm.vpn.ui.Screen
 import com.aiohub.psm.vpn.ui.ServersScreen
 import com.aiohub.psm.vpn.ui.SettingsScreen
 import com.aiohub.psm.vpn.ui.SplashScreen
 import com.aiohub.psm.vpn.ui.UpdateUiState
+import com.aiohub.psm.vpn.ui.theme.Accent
+import com.aiohub.psm.vpn.ui.theme.AccentLight
+import com.aiohub.psm.vpn.ui.theme.AccentText
 import com.aiohub.psm.vpn.ui.theme.AioHubTheme
-import com.aiohub.psm.vpn.ui.theme.Gold
-import com.aiohub.psm.vpn.ui.theme.GoldLight
 import com.aiohub.psm.vpn.ui.theme.GradientBackground
-import com.aiohub.psm.vpn.ui.theme.PremiumBlack
+import com.aiohub.psm.vpn.ui.theme.OnAccent
+import com.aiohub.psm.vpn.ui.theme.accentPalette
 import com.aiohub.psm.vpn.vpn.VpnManager
 import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
@@ -476,7 +483,7 @@ class MainActivity : ComponentActivity() {
                 modifier = Modifier
                     .size(38.dp)
                     .clip(CircleShape)
-                    .border(1.5.dp, Gold, CircleShape),
+                    .border(1.5.dp, Accent(), CircleShape),
                 contentScale = ContentScale.Crop
             )
             Spacer(Modifier.width(10.dp))
@@ -513,7 +520,7 @@ class MainActivity : ComponentActivity() {
                     .then(
                         if (isPremium) {
                             Modifier.background(
-                                Brush.linearGradient(listOf(GoldLight, Gold))
+                                Brush.linearGradient(listOf(AccentLight(), Accent()))
                             )
                         } else {
                             Modifier
@@ -529,12 +536,12 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier
                             .size(7.dp)
                             .clip(CircleShape)
-                            .background(if (isPremium) PremiumBlack else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f))
+                            .background(if (isPremium) OnAccent() else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f))
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
                         if (isPremium) stringResource(R.string.plan_premium) else stringResource(R.string.free_plan),
-                        color = if (isPremium) PremiumBlack else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
+                        color = if (isPremium) OnAccent() else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f),
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp,
                         letterSpacing = 0.7.sp,
@@ -553,6 +560,9 @@ class MainActivity : ComponentActivity() {
             "dark" -> true
             else -> isSystemInDarkTheme()
         }
+        // Theme colour (v1.4.4): the whole accent follows this palette.
+        val themeColorId by viewModel.themeColor.collectAsState()
+        val palette = accentPalette(themeColorId)
         val needsRecreate by viewModel.needsRecreate.collectAsState()
         LaunchedEffect(needsRecreate) {
             if (needsRecreate) {
@@ -561,7 +571,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        AioHubTheme(darkTheme = darkTheme) {
+        AioHubTheme(darkTheme = darkTheme, palette = palette) {
             val navController = rememberNavController()
             val navBackStackEntry by navController.currentBackStackEntryAsState()
             val currentRoute = navBackStackEntry?.destination?.route
@@ -793,7 +803,7 @@ class MainActivity : ComponentActivity() {
                                 LinearProgressIndicator(
                                     progress = { dl.progress },
                                     modifier = Modifier.fillMaxWidth(),
-                                    color = Gold
+                                    color = AccentText()
                                 )
                                 Spacer(Modifier.height(12.dp))
                                 Text(
@@ -854,7 +864,11 @@ class MainActivity : ComponentActivity() {
                             NavigationBar {
                                 Screen.bottomNavItems.forEach { item ->
                                     NavigationBarItem(
-                                        selected = currentRoute == item.route,
+                                        // Settings stays selected on its
+                                        // drill-in sub-screens too
+                                        // (routes "settings/...").
+                                        selected = currentRoute == item.route ||
+                                            (item == Screen.Settings && currentRoute?.startsWith("settings/") == true),
                                         onClick = {
                                             navController.navigate(item.route) {
                                                 popUpTo(Screen.Home.route) { saveState = true }
@@ -864,7 +878,7 @@ class MainActivity : ComponentActivity() {
                                         },
                                         icon = { item.icon?.let { Icon(it, contentDescription = null) } },
                                         label = { Text(stringResource(item.labelRes)) },
-                                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Gold)
+                                        colors = NavigationBarItemDefaults.colors(selectedIconColor = AccentText())
                                     )
                                 }
                             }
@@ -902,10 +916,40 @@ class MainActivity : ComponentActivity() {
                             RedeemScreen(viewModel = viewModel)
                         }
                         composable(Screen.Settings.route) {
-                            SettingsScreen(viewModel = viewModel)
+                            SettingsScreen(
+                                viewModel = viewModel,
+                                onNavigate = { navController.navigate(it) }
+                            )
+                        }
+                        composable(Screen.SettingsAppearance.route) {
+                            AppearanceSettingsScreen(
+                                viewModel = viewModel,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+                        composable(Screen.SettingsConnection.route) {
+                            ConnectionSettingsScreen(
+                                viewModel = viewModel,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+                        composable(Screen.SettingsPrivacy.route) {
+                            PrivacySettingsScreen(
+                                viewModel = viewModel,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+                        composable(Screen.SettingsAbout.route) {
+                            AboutSettingsScreen(
+                                viewModel = viewModel,
+                                onBack = { navController.popBackStack() }
+                            )
                         }
                         composable(Screen.Contact.route) {
-                            ContactScreen(viewModel = viewModel)
+                            ContactScreen(
+                                viewModel = viewModel,
+                                onBack = { navController.popBackStack() }
+                            )
                         }
                     }
                 }

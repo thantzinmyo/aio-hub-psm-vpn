@@ -32,7 +32,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Lock
@@ -87,12 +86,15 @@ import com.aiohub.psm.vpn.data.CustomServer
 import com.aiohub.psm.vpn.data.ServerInfo
 import com.aiohub.psm.vpn.data.Subscription
 import com.aiohub.psm.vpn.data.UsageHistory
+import com.aiohub.psm.vpn.ui.theme.Accent
+import com.aiohub.psm.vpn.ui.theme.AccentLight
+import com.aiohub.psm.vpn.ui.theme.AccentPale
+import com.aiohub.psm.vpn.ui.theme.AccentText
 import com.aiohub.psm.vpn.ui.theme.DangerRed
-import com.aiohub.psm.vpn.ui.theme.Gold
-import com.aiohub.psm.vpn.ui.theme.GoldLight
-import com.aiohub.psm.vpn.ui.theme.GoldPale
-import com.aiohub.psm.vpn.ui.theme.PremiumBlack
+import com.aiohub.psm.vpn.ui.theme.DangerText
+import com.aiohub.psm.vpn.ui.theme.OnAccent
 import com.aiohub.psm.vpn.ui.theme.SuccessGreen
+import com.aiohub.psm.vpn.ui.theme.SuccessText
 import com.aiohub.psm.vpn.vpn.VpnManager
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -122,7 +124,7 @@ fun SplashScreen(onDone: () -> Unit) {
                 modifier = Modifier
                     .size(120.dp)
                     .clip(CircleShape)
-                    .border(2.dp, Gold, CircleShape),
+                    .border(2.dp, Accent(), CircleShape),
                 contentScale = ContentScale.Crop
             )
             Spacer(Modifier.height(20.dp))
@@ -130,7 +132,7 @@ fun SplashScreen(onDone: () -> Unit) {
                 stringResource(R.string.app_name),
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
-                color = Gold
+                color = AccentText()
             )
             Text(
                 stringResource(R.string.tagline),
@@ -140,7 +142,7 @@ fun SplashScreen(onDone: () -> Unit) {
             Spacer(Modifier.height(32.dp))
             LinearProgressIndicator(
                 modifier = Modifier.width(160.dp),
-                color = Gold,
+                color = AccentText(),
                 trackColor = MaterialTheme.colorScheme.surface
             )
         }
@@ -187,9 +189,9 @@ fun HomeScreen(
         else -> stringResource(R.string.disconnected)
     }
     val statusColor = when (vpnState) {
-        is VpnManager.VpnState.Connected -> SuccessGreen
-        is VpnManager.VpnState.Blocked -> DangerRed
-        is VpnManager.VpnState.Error -> DangerRed
+        is VpnManager.VpnState.Connected -> SuccessText()
+        is VpnManager.VpnState.Blocked -> DangerText()
+        is VpnManager.VpnState.Error -> DangerText()
         else -> MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
     }
 
@@ -209,6 +211,10 @@ fun HomeScreen(
         Spacer(Modifier.height(28.dp))
         // Power zone (design): gold progress ring around a gradient
         // power button, with the label inside the button.
+        // NOTE: Accent() is @Composable — read it OUTSIDE the Canvas
+        // draw scope (a DrawScope lambda is not a @Composable context).
+        val ringColor = Accent()
+        val ringDimColor = ringColor.copy(alpha = 0.22f)
         Box(
             modifier = Modifier.size(196.dp),
             contentAlignment = Alignment.Center
@@ -216,20 +222,20 @@ fun HomeScreen(
             if (connecting) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(196.dp),
-                    color = Gold,
+                    color = AccentText(),
                     strokeWidth = 5.dp
                 )
             } else {
                 Canvas(modifier = Modifier.size(196.dp)) {
                     val strokeWidth = 5.dp.toPx()
                     drawCircle(
-                        color = Gold.copy(alpha = 0.22f),
+                        color = ringDimColor,
                         radius = size.minDimension / 2f - strokeWidth / 2f,
                         style = Stroke(width = strokeWidth)
                     )
                     if (connected) {
                         drawArc(
-                            color = Gold,
+                            color = ringColor,
                             startAngle = -90f,
                             sweepAngle = 360f,
                             useCenter = false,
@@ -246,7 +252,7 @@ fun HomeScreen(
                     .clip(CircleShape)
                     .background(
                         if (connected) Brush.linearGradient(listOf(Color(0xFF5BE584), SuccessGreen))
-                        else Brush.linearGradient(listOf(GoldPale, GoldLight, Gold))
+                        else Brush.linearGradient(listOf(AccentPale(), AccentLight(), Accent()))
                     )
                     .clickable(enabled = !connecting) {
                         if (connected) onDisconnectRequest()
@@ -306,7 +312,7 @@ fun HomeScreen(
                     stringResource(R.string.free_time_left, formatFreeTimeLeft(freeRemaining)),
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold,
-                    color = if (freeRemaining > 0) SuccessGreen else DangerRed
+                    color = if (freeRemaining > 0) SuccessText() else DangerText()
                 )
             }
         }
@@ -315,8 +321,8 @@ fun HomeScreen(
         // Selected server card
         Card(
             modifier = Modifier.fillMaxWidth().clickable { onNavigateToServers() }
-                .border(1.dp, Gold.copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
-            colors = CardDefaults.cardColors(containerColor = Gold.copy(alpha = 0.15f)),
+                .border(1.dp, Accent().copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
+            colors = CardDefaults.cardColors(containerColor = Accent().copy(alpha = 0.15f)),
             shape = RoundedCornerShape(16.dp)
         ) {
             Column(Modifier.padding(16.dp)) {
@@ -352,7 +358,7 @@ fun HomeScreen(
                         }
                         Text(
                             if (selected.free) stringResource(R.string.free) else stringResource(R.string.premium),
-                            color = if (selected.free) SuccessGreen else Gold,
+                            color = if (selected.free) SuccessText() else AccentText(),
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp
                         )
@@ -394,7 +400,7 @@ fun HomeScreen(
                 Icon(
                     if (ipVisible) Icons.Filled.Star else Icons.Outlined.Star,
                     contentDescription = stringResource(if (ipVisible) R.string.hide_ip else R.string.show_ip),
-                    tint = if (ipVisible) Gold else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
+                    tint = if (ipVisible) AccentText() else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f),
                     modifier = Modifier.size(20.dp)
                 )
             }
@@ -408,8 +414,8 @@ fun HomeScreen(
         // session is already visible as the Duration timer + speeds.
         Card(
             modifier = Modifier.fillMaxWidth()
-                .border(1.dp, Gold.copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
-            colors = CardDefaults.cardColors(containerColor = Gold.copy(alpha = 0.15f)),
+                .border(1.dp, Accent().copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
+            colors = CardDefaults.cardColors(containerColor = Accent().copy(alpha = 0.15f)),
             shape = RoundedCornerShape(16.dp)
         ) {
             Column(Modifier.padding(16.dp)) {
@@ -480,8 +486,8 @@ fun HomeScreen(
         if (selectedSub != null && selectedSub.usage.hasData) {
             val usage = selectedSub.usage
             Card(
-                modifier = Modifier.fillMaxWidth().border(1.dp, Gold.copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
-                colors = CardDefaults.cardColors(containerColor = Gold.copy(alpha = 0.15f)),
+                modifier = Modifier.fillMaxWidth().border(1.dp, Accent().copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
+                colors = CardDefaults.cardColors(containerColor = Accent().copy(alpha = 0.15f)),
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Column(Modifier.padding(16.dp)) {
@@ -494,14 +500,14 @@ fun HomeScreen(
                         if (subLoading) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(20.dp),
-                                color = Gold,
+                                color = AccentText(),
                                 strokeWidth = 2.dp
                             )
                         } else {
                             TextButton(onClick = { viewModel.refreshSubscription(selectedSub.id) }) {
                                 Text(
                                     stringResource(R.string.refresh),
-                                    color = Gold,
+                                    color = AccentText(),
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp
                                 )
@@ -515,7 +521,7 @@ fun HomeScreen(
                         LinearProgressIndicator(
                             progress = { usage.usedFraction },
                             modifier = Modifier.fillMaxWidth(),
-                            color = Gold
+                            color = AccentText()
                         )
                         Spacer(Modifier.height(8.dp))
                         Text(
@@ -553,7 +559,7 @@ fun HomeScreen(
                     Text(
                         if (premium.daysLeft <= 0) stringResource(R.string.premium_expires_today)
                         else stringResource(R.string.premium_expiring, premium.daysLeft),
-                        color = DangerRed,
+                        color = DangerText(),
                         fontWeight = FontWeight.Bold
                     )
                     Spacer(Modifier.height(4.dp))
@@ -575,8 +581,8 @@ fun HomeScreen(
         // Premium state
         if (premium.isPremium) {
             Card(
-                modifier = Modifier.fillMaxWidth().border(1.dp, Gold.copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
-                colors = CardDefaults.cardColors(containerColor = Gold.copy(alpha = 0.28f)),
+                modifier = Modifier.fillMaxWidth().border(1.dp, Accent().copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
+                colors = CardDefaults.cardColors(containerColor = Accent().copy(alpha = 0.28f)),
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Column(Modifier.padding(16.dp)) {
@@ -619,12 +625,12 @@ fun HomeScreen(
         Text(
             stringResource(R.string.developer_by),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f)
         )
         Text(
             stringResource(R.string.products_by),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f)
         )
         Spacer(Modifier.height(8.dp))
     }
@@ -638,7 +644,7 @@ private fun SpeedBox(label: String, bytesPerSec: Long) {
                 if (label.contains("↓") || label.lowercase().contains("down")) Icons.Filled.ArrowDownward else Icons.Filled.ArrowUpward,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
-                tint = Gold
+                tint = AccentText()
             )
             Spacer(Modifier.width(4.dp))
             Text(
@@ -663,6 +669,7 @@ private fun errorMessage(code: String): String = when (code) {
     "hev_missing" -> stringResource(R.string.hev_missing)
     "hev_start_failed" -> stringResource(R.string.hev_start_failed)
     "server_config" -> stringResource(R.string.server_config_error)
+    "unsupported_protocol" -> stringResource(R.string.unsupported_protocol_error)
     "vpn_permission" -> stringResource(R.string.vpn_permission_error)
     "free_limit" -> stringResource(R.string.free_time_used_up)
     else -> stringResource(R.string.error_network)
@@ -740,8 +747,6 @@ fun ServersScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     val pingMs by viewModel.pingMs.collectAsState()
     val pingTesting by viewModel.pingTesting.collectAsState()
     val favorites by viewModel.favorites.collectAsState()
-    val findingFastest by viewModel.findingFastest.collectAsState()
-    val fastestError by viewModel.fastestError.collectAsState()
     // Free-server daily limit (v1.2.3): seconds used today.
     val freeUsed by viewModel.freeUsedSeconds.collectAsState()
     val freeRemaining = (com.aiohub.psm.vpn.data.ApiConfig.FREE_DAILY_LIMIT_SECONDS - freeUsed).coerceAtLeast(0L)
@@ -767,17 +772,6 @@ fun ServersScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     LaunchedEffect(servers.size) {
         if (servers.isNotEmpty() && pingMs.isEmpty() && !pingTesting) {
             viewModel.testPing()
-        }
-    }
-    // Show the fastest-server failure once, as a Toast.
-    LaunchedEffect(fastestError) {
-        if (fastestError != null) {
-            val msg = when (fastestError) {
-                "fastest_failed" -> context.getString(R.string.fastest_failed)
-                else -> fastestError
-            }
-            Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-            viewModel.clearFastestError()
         }
     }
     // Show a subscription failure once, as a Toast (same pattern).
@@ -837,10 +831,10 @@ fun ServersScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                         if (pingTesting) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(22.dp),
-                                color = Gold, strokeWidth = 2.5.dp
+                                color = AccentText(), strokeWidth = 2.5.dp
                             )
                         } else {
-                            Icon(Icons.Filled.Speed, contentDescription = stringResource(R.string.test_ping), tint = Gold)
+                            Icon(Icons.Filled.Speed, contentDescription = stringResource(R.string.test_ping), tint = AccentText())
                         }
                     }
                     IconButton(onClick = { viewModel.refreshServers() }) {
@@ -864,10 +858,10 @@ fun ServersScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(20.dp))
-                                .background(if (selected) Gold else MaterialTheme.colorScheme.surface)
+                                .background(if (selected) Accent() else MaterialTheme.colorScheme.surface)
                                 .border(
                                     1.dp,
-                                    if (selected) Gold else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.25f),
+                                    if (selected) Accent() else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f),
                                     RoundedCornerShape(20.dp)
                                 )
                                 .clickable { category = tab }
@@ -877,7 +871,7 @@ fun ServersScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                             Text(
                                 stringResource(tab.labelRes),
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (selected) PremiumBlack else MaterialTheme.colorScheme.onSurface
+                                color = if (selected) OnAccent() else MaterialTheme.colorScheme.onSurface
                             )
                         }
                     }
@@ -893,38 +887,6 @@ fun ServersScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp)
                 )
-            }
-            item {
-                // Fastest server (v1.2.0): ping every unlocked server and
-                // connect to the quickest one.
-                Button(
-                    onClick = { viewModel.connectToFastest() },
-                    enabled = !findingFastest && servers.isNotEmpty(),
-                    modifier = Modifier.fillMaxWidth().height(48.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Gold,
-                        contentColor = PremiumBlack,
-                        disabledContainerColor = Gold.copy(alpha = 0.4f)
-                    )
-                ) {
-                    if (findingFastest) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            color = PremiumBlack, strokeWidth = 2.5.dp
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(stringResource(R.string.finding_fastest), fontWeight = FontWeight.Bold)
-                    } else {
-                        Icon(Icons.Filled.Bolt, contentDescription = null, modifier = Modifier.size(20.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            stringResource(R.string.fastest_server),
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                    }
-                }
             }
             // ---- My Servers (v1.3.0): keys the user added ----
             item {
@@ -945,10 +907,10 @@ fun ServersScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                             if (subLoading) {
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(20.dp),
-                                    color = Gold, strokeWidth = 2.5.dp
+                                    color = AccentText(), strokeWidth = 2.5.dp
                                 )
                             } else {
-                                Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.refresh_subscriptions), tint = Gold)
+                                Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.refresh_subscriptions), tint = AccentText())
                             }
                         }
                     }
@@ -957,8 +919,8 @@ fun ServersScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                         modifier = Modifier.height(40.dp),
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Gold,
-                            contentColor = PremiumBlack
+                            containerColor = Accent(),
+                            contentColor = OnAccent()
                         ),
                         contentPadding = PaddingValues(horizontal = 12.dp)
                     ) {
@@ -990,13 +952,13 @@ fun ServersScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                             enabled = !subLoading,
                             modifier = Modifier.size(36.dp)
                         ) {
-                            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.refresh_subscriptions), tint = Gold)
+                            Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.refresh_subscriptions), tint = AccentText())
                         }
                         IconButton(
                             onClick = { deleteSub = sub },
                             modifier = Modifier.size(36.dp)
                         ) {
-                            Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete_subscription), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f))
+                            Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.delete_subscription), tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f))
                         }
                     }
                 }
@@ -1060,7 +1022,7 @@ fun ServersScreen(viewModel: MainViewModel, onBack: () -> Unit) {
             if (loading) {
                 item {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = Gold)
+                        CircularProgressIndicator(color = AccentText())
                     }
                 }
             } else if (error.isNotBlank()) {
@@ -1107,7 +1069,7 @@ fun ServersScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                             }
                         },
                         colors = CardDefaults.cardColors(
-                            containerColor = if (isSelected) Gold.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface
+                            containerColor = if (isSelected) Accent().copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface
                         ),
                         shape = RoundedCornerShape(14.dp)
                     ) {
@@ -1127,7 +1089,7 @@ fun ServersScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                                     Text(
                                         subtitle,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
                                     )
                                 }
                                 // Ping (v1.2.0): green < 100ms, gold
@@ -1146,11 +1108,11 @@ fun ServersScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.Bold,
                                             color = when {
-                                                ping == null -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                                                ping < 0 -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                                                ping < 100 -> SuccessGreen
-                                                ping < 300 -> Gold
-                                                else -> DangerRed
+                                                ping == null -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+                                                ping < 0 -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+                                                ping < 100 -> SuccessText()
+                                                ping < 300 -> AccentText()
+                                                else -> DangerText()
                                             }
                                         )
                                     }
@@ -1163,7 +1125,7 @@ fun ServersScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                                             else stringResource(R.string.free_time_used_up_today),
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = FontWeight.Bold,
-                                            color = if (freeRemaining > 0) SuccessGreen else DangerRed
+                                            color = if (freeRemaining > 0) SuccessText() else DangerText()
                                         )
                                     }
                                 }
@@ -1178,20 +1140,20 @@ fun ServersScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                                 Icon(
                                     if (isFav) Icons.Filled.Star else Icons.Outlined.Star,
                                     contentDescription = stringResource(R.string.favorite),
-                                    tint = if (isFav) Gold else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+                                    tint = if (isFav) AccentText() else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                                     modifier = Modifier.size(22.dp)
                                 )
                             }
                             if (locked) {
-                                Icon(Icons.Filled.Lock, contentDescription = null, tint = Gold)
+                                Icon(Icons.Filled.Lock, contentDescription = null, tint = AccentText())
                                 Spacer(Modifier.width(6.dp))
                                 Text(stringResource(R.string.premium), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                             } else if (server.free) {
-                                Text(stringResource(R.string.free), color = SuccessGreen, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Text(stringResource(R.string.free), color = SuccessText(), fontWeight = FontWeight.Bold, fontSize = 12.sp)
                             }
                             if (isSelected) {
                                 Spacer(Modifier.width(8.dp))
-                                Icon(Icons.Filled.Check, contentDescription = null, tint = Gold)
+                                Icon(Icons.Filled.Check, contentDescription = null, tint = AccentText())
                             }
                         }
                     }
@@ -1281,7 +1243,7 @@ private fun CustomServerRow(
     Card(
         modifier = Modifier.fillMaxWidth().clickable { onClick() },
         colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) Gold.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface
+            containerColor = if (isSelected) Accent().copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface
         ),
         shape = RoundedCornerShape(14.dp)
     ) {
@@ -1308,7 +1270,7 @@ private fun CustomServerRow(
                 Text(
                     subLine,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
                 )
                 val pingText = when {
                     pingTesting && ping == null -> "…"
@@ -1322,11 +1284,11 @@ private fun CustomServerRow(
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Bold,
                         color = when {
-                            ping == null -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                            ping < 0 -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
-                            ping < 100 -> SuccessGreen
-                            ping < 300 -> Gold
-                            else -> DangerRed
+                            ping == null -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+                            ping < 0 -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.75f)
+                            ping < 100 -> SuccessText()
+                            ping < 300 -> AccentText()
+                            else -> DangerText()
                         }
                     )
                 }
@@ -1338,7 +1300,7 @@ private fun CustomServerRow(
                 Icon(
                     if (isFav) Icons.Filled.Star else Icons.Outlined.Star,
                     contentDescription = stringResource(R.string.favorite),
-                    tint = if (isFav) Gold else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+                    tint = if (isFav) AccentText() else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                     modifier = Modifier.size(22.dp)
                 )
             }
@@ -1349,19 +1311,19 @@ private fun CustomServerRow(
                 Icon(
                     Icons.Filled.Delete,
                     contentDescription = stringResource(R.string.delete_server),
-                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f),
                     modifier = Modifier.size(22.dp)
                 )
             }
             if (isSelected) {
                 Spacer(Modifier.width(8.dp))
-                Icon(Icons.Filled.Check, contentDescription = null, tint = Gold)
+                Icon(Icons.Filled.Check, contentDescription = null, tint = AccentText())
             }
         }
     }
 }
 
-/** Paste-one-key dialog (v1.3.0): a vless/vmess/ss/trojan link, added to My Servers. */
+/** Paste-one-key dialog (v1.3.0): a vless/vmess/ss/trojan/hysteria2/socks/http link, added to My Servers. */
 @Composable
 private fun AddKeyDialog(viewModel: MainViewModel, onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -1399,7 +1361,7 @@ private fun AddKeyDialog(viewModel: MainViewModel, onDismiss: () -> Unit) {
                             "key_already_added" -> stringResource(R.string.key_already_added)
                             else -> errorKey ?: ""
                         },
-                        color = DangerRed,
+                        color = DangerText(),
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -1450,7 +1412,7 @@ private fun AddSubscriptionDialog(viewModel: MainViewModel, onDismiss: () -> Uni
                     Spacer(Modifier.height(4.dp))
                     Text(
                         stringResource(R.string.invalid_sub_url),
-                        color = DangerRed,
+                        color = DangerText(),
                         style = MaterialTheme.typography.bodySmall
                     )
                 }

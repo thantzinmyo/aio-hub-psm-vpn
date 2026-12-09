@@ -12,8 +12,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.aiohub.psm.vpn.ui.theme.Gold
-import com.aiohub.psm.vpn.ui.theme.PremiumBlack
+import com.aiohub.psm.vpn.ui.theme.Accent
+import com.aiohub.psm.vpn.ui.theme.OnAccent
 
 /** Official AIO HUB PSM Telegram contacts (public links). */
 object TelegramLinks {
@@ -35,9 +35,9 @@ fun GoldButton(
         modifier = modifier.fillMaxWidth().height(52.dp),
         shape = RoundedCornerShape(14.dp),
         colors = ButtonDefaults.buttonColors(
-            containerColor = Gold,
-            contentColor = PremiumBlack,
-            disabledContainerColor = Gold.copy(alpha = 0.4f)
+            containerColor = Accent(),
+            contentColor = OnAccent(),
+            disabledContainerColor = Accent().copy(alpha = 0.4f)
         ),
         contentPadding = PaddingValues(horizontal = 16.dp)
     ) {

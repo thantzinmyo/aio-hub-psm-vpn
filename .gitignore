@@ -4,11 +4,11 @@ build/
 app/build/
 local.properties
 
-# The sing-box core AAR is built fresh in CI from source (see
-# .github/workflows/build-apk.yml) and is NOT committed — it is ~100 MB.
-app/libs/libbox.aar
-
-# The old V2Ray core AAR (removed in v1.4.1) was also never committed.
+# The V2Ray core AAR (v1.4.4) IS committed — but SPLIT into three parts
+# (app/libs/libv2ray.aar.part00/01/02); see app/libs/README.txt.
+# GitHub's Git Data API rejects the single 68 MB blob, so the assembled
+# app/libs/libv2ray.aar itself is git-ignored — only the parts are committed.
+# Reassemble locally with: cat app/libs/libv2ray.aar.part* > app/libs/libv2ray.aar
 app/libs/libv2ray.aar
 
 # hev tunnel .so files are built fresh in CI from source (see the workflow)

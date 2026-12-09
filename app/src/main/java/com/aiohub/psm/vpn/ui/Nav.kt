@@ -14,7 +14,14 @@ sealed class Screen(val route: String, val labelRes: Int, val icon: ImageVector?
     data object Servers : Screen("servers", com.aiohub.psm.vpn.R.string.servers, Icons.Filled.List)
     data object Redeem : Screen("redeem", com.aiohub.psm.vpn.R.string.redeem, Icons.Filled.Key)
     data object Settings : Screen("settings", com.aiohub.psm.vpn.R.string.settings, Icons.Filled.Settings)
-    data object Contact : Screen("contact", com.aiohub.psm.vpn.R.string.contact, Icons.Filled.Contacts)
+    // Settings drill-in sub-screens (v1.4.4): NOT bottom-nav tabs —
+    // reached from the Settings menu. Contact moved here from the
+    // removed bottom tab (its route is "settings/contact").
+    data object SettingsAppearance : Screen("settings/appearance", com.aiohub.psm.vpn.R.string.settings_section_appearance)
+    data object SettingsConnection : Screen("settings/connection", com.aiohub.psm.vpn.R.string.settings_section_connection)
+    data object SettingsPrivacy : Screen("settings/privacy", com.aiohub.psm.vpn.R.string.settings_section_privacy)
+    data object SettingsAbout : Screen("settings/about", com.aiohub.psm.vpn.R.string.settings_section_about)
+    data object Contact : Screen("settings/contact", com.aiohub.psm.vpn.R.string.contact, Icons.Filled.Contacts)
 
     companion object {
         /**
@@ -25,8 +32,11 @@ sealed class Screen(val route: String, val labelRes: Int, val icon: ImageVector?
          * while the class is still loading — on some devices one of them
          * was still null, crashing the bottom nav with an NPE on
          * `item.route`. A getter cannot observe that half-built state.
+         *
+         * Bottom nav is 4 tabs (v1.4.4): Home / Servers / Redeem /
+         * Settings. Contact lives inside Settings now.
          */
         val bottomNavItems: List<Screen>
-            get() = listOf(Home, Servers, Redeem, Settings, Contact)
+            get() = listOf(Home, Servers, Redeem, Settings)
     }
 }

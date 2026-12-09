@@ -12,10 +12,10 @@ android {
         applicationId = "com.aiohub.psm.vpn"
         minSdk = 26
         targetSdk = 34
-        versionCode = 29
-        versionName = "1.4.3"
+        versionCode = 30
+        versionName = "1.4.4"
 
-        // Only 64-bit + 32-bit ARM and x86_64: the sing-box core AAR ships these ABIs.
+        // Only 64-bit + 32-bit ARM and x86_64: the V2Ray core AAR ships these ABIs.
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
@@ -80,15 +80,20 @@ dependencies {
     // Play Integrity (best-effort, optional at runtime — see Security.kt).
     implementation("com.google.android.play:integrity:1.4.0")
 
-    // ---- VPN core (sing-box: VMess / VLESS / Trojan / Shadowsocks /
-    // Hysteria2 / TUIC / WireGuard) -------------------------------------
-    // libbox.aar v1.14.8, built from source (SagerNet/sing-box tag
-    // v1.14.8, gomobile bind -target android -androidapi 24
-    // -javapkg=io.nekohasekai -libname=box ./experimental/libbox).
-    // It is NOT on Maven Central, so it is a local AAR.
-    // Its Java API (v1.14.8) is Libbox / CommandServer /
-    // CommandServerHandler / PlatformInterface — see vpn/SingBoxCore.kt.
-    implementation(files("libs/libbox.aar"))
+    // ---- VPN core (V2Ray: VMess / VLESS / Trojan / Shadowsocks /
+    // Hysteria2 / SOCKS / HTTP) -----------------------------------------
+    // libv2ray.aar v5.56.0, downloaded from 2dust/AndroidLibV2rayLite
+    // release v5.56.0 (upstream SHA-256 e553ff5a…16600ec4) and patched
+    // with tools/PatchGoSeq.java (strips the InnerClasses attribute
+    // from go/*.class — the step that made d8/R8 NPE). The patched
+    // AAR is COMMITTED to app/libs/ SPLIT into three ~22 MB parts
+    // (libv2ray.aar.part00/01/02 — GitHub's Git Data API rejects the
+    // single 68,706,751-byte blob); CI reassembles the parts into
+    // libs/libv2ray.aar and verifies its SHA-256 before building
+    // (see .github/workflows/build-apk.yml and app/libs/README.txt).
+    // Its Java API is Libv2ray / CoreController /
+    // CoreCallbackHandler — see vpn/VpnCore.kt.
+    implementation(files("libs/libv2ray.aar"))
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")

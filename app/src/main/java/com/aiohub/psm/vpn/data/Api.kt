@@ -116,7 +116,7 @@ data class KeyReportResponse(
  * devices (notably Xiaomi/HyperOS) that bypass path is broken:
  * calls hang/fail ("No internet connection") while the VPN is up,
  * even though they work fine through any other VPN. Route the
- * calls through the sing-box SOCKS proxy (127.0.0.1:10808) while
+ * calls through the V2Ray SOCKS proxy (127.0.0.1:10808) while
  * connected instead: the app only talks to localhost (never enters
  * the TUN), and the core forwards it out through the VPN server.
  * When disconnected, go direct as before. (FIXED in v1.1.0 — was
@@ -130,7 +130,7 @@ internal fun vpnAwareProxySelector(): java.net.ProxySelector =
             java.net.Proxy.Type.SOCKS,
             java.net.InetSocketAddress(
                 "127.0.0.1",
-                com.aiohub.psm.vpn.vpn.SingBoxConfigBuilder.SOCKS_PORT
+                com.aiohub.psm.vpn.vpn.V2RayConfigBuilder.SOCKS_PORT
             )
         )
 
@@ -161,7 +161,7 @@ object ApiClient {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
-            // Route through the sing-box SOCKS proxy while the app's
+            // Route through the V2Ray SOCKS proxy while the app's
             // own VPN is connected (see vpnAwareProxySelector).
             .proxySelector(vpnAwareProxySelector())
         // Certificate pinning (SecurityConfig.CERT_PINS): the app only
@@ -437,6 +437,11 @@ class PreferencesStore(context: Context) {
         get() = prefs.getString(KEY_THEME, "dark") ?: "dark"
         set(value) = prefs.edit().putString(KEY_THEME, value).apply()
 
+    /** Theme colour id: "gold" | "red" | "blue" | "jade" | "thingyan" (v1.4.4). */
+    var themeColor: String
+        get() = prefs.getString(KEY_THEME_COLOR, "gold") ?: "gold"
+        set(value) = prefs.edit().putString(KEY_THEME_COLOR, value).apply()
+
     var autoConnect: Boolean
         get() = prefs.getBoolean(KEY_AUTO_CONNECT, false)
         set(value) = prefs.edit().putBoolean(KEY_AUTO_CONNECT, value).apply()
@@ -583,6 +588,7 @@ class PreferencesStore(context: Context) {
     companion object {
         private const val KEY_LANGUAGE = "language"
         private const val KEY_THEME = "theme"
+        private const val KEY_THEME_COLOR = "theme_color"
         private const val KEY_AUTO_CONNECT = "auto_connect"
         private const val KEY_KILL_SWITCH = "kill_switch"
         private const val KEY_DNS = "custom_dns"

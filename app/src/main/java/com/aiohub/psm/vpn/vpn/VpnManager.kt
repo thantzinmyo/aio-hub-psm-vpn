@@ -330,7 +330,7 @@ object VpnManager {
         }
         // Free-server daily limit (v1.2.3): a non-premium device gets
         // 2 hours/day on the free server (the Backend is the source of
-        // truth). Refuse here so NO path — Home, Servers, Fastest,
+        // truth). Refuse here so NO path — Home, Servers,
         // switch, auto-connect — can start a free connection once
         // the day's hour is used up. The UI shows the Redeem prompt
         // for the free-limit flag. (Premium devices are not limited.)
@@ -380,7 +380,7 @@ object VpnManager {
 
     /**
      * Best-effort public IP lookup (only used for display).
-     * When the VPN is connected the request goes through the sing-box SOCKS
+     * When the VPN is connected the request goes through the V2Ray SOCKS
      * proxy (127.0.0.1:10808) so it shows the VPN IP, not the real one.
      * (The app excludes its own package from the VPN, so a direct request
      * would bypass the tunnel — see AioVpnService.)
@@ -396,7 +396,7 @@ object VpnManager {
                     builder.proxy(
                         java.net.Proxy(
                             java.net.Proxy.Type.SOCKS,
-                            java.net.InetSocketAddress("127.0.0.1", SingBoxConfigBuilder.SOCKS_PORT)
+                            java.net.InetSocketAddress("127.0.0.1", V2RayConfigBuilder.SOCKS_PORT)
                         )
                     )
                 }

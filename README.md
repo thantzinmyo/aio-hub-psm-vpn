@@ -40,7 +40,8 @@ App:  POST /v1/redeem  +  GET /v1/status/{device_id}  +  GET /v1/servers?device_
   everyone else). The app never calls the feed directly.
 - VPN tunnel: V2Ray core (`libv2ray.aar` v5.56.0) runs a local SOCKS
   proxy (127.0.0.1:10808) with the selected server as outbound (VMess /
-  Trojan / Shadowsocks — one core handles all three).
+  VLESS / Trojan / Shadowsocks / Hysteria2 / SOCKS / HTTP — one core
+  handles all seven).
   `hev-socks5-tunnel` (in-process native library, MIT licensed, the
   same tunnel v2rayNG uses) bridges the Android TUN interface to that
   SOCKS proxy. Traffic flow: Apps → TUN (26.26.26.1/24) → hev tunnel

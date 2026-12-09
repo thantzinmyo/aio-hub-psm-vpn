@@ -1,34 +1,90 @@
 package com.aiohub.psm.vpn.vpn
 
+import android.content.Context
 import android.util.Base64
-import com.aiohub.psm.vpn.data.ServerInfo
 import com.aiohub.psm.vpn.util.AppLog
+import libv2ray.CoreCallbackHandler
+import libv2ray.CoreController
+import libv2ray.Libv2ray
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
 import java.net.URLDecoder
+import java.util.concurrent.atomic.AtomicBoolean
 
 // =====================================================================
-// VPN core — sing-box only (v1.4.1 full migration).
+// VPN core — V2Ray (v1.4.4 revert from sing-box).
 //
-// ONE core handles all seven protocols: sing-box speaks VLESS,
-// VMess, Trojan and Shadowsocks as outbounds, Hysteria2 and TUIC
-// as outbounds, and WireGuard as an endpoint, so no second core
-// is needed. libv2ray is GONE — V2RayConfigBuilder, LibV2RayCore,
-// CoreRouter and the go.Seq / libv2ray imports were deleted in
-// the v1.4.1 migration; the SOCKS inbound is sing-box's, on the
-// single unified port SingBoxConfigBuilder.SOCKS_PORT (10808).
+// The core is libv2ray.aar v5.56.0, downloaded from
+// https://github.com/2dust/AndroidLibV2rayLite/releases/tag/v5.56.0
+// (the version v1.4.0 shipped; upstream SHA-256
+// e553ff5a71140c96b7205e9d09b244481c8ef7827bb1376a29cdb04216600ec4,
+// patched SHA-256 cc70a84f197a4517ff00f232a6319fae2ef9a4ee1d9afeb01b8519adb6ab3448
+// — the patch strips the InnerClasses attribute from go/*.class with
+// ~/workspace/android/manual-build/tools/PatchGoSeq.java, the step
+// that made d8/R8 NPE on libv2ray's classes.jar).
+// Verified: its libgojni.so carries
+// "dep github.com/v2fly/v2ray-core/v5 v5.56.0", the same module line
+// as the v1.4.0 APK's libgojni.so.
 //
-// The core is libbox.aar v1.14.8, built from source
-// (https://github.com/SagerNet/sing-box, tag v1.14.8) — see
-// SingBoxCore.kt for the build, the Java API, and the bridge.
+// Java API (verified with javap against the AAR — the NEW
+// CoreController API, NOT the old V2RayPoint API from the Nov 9
+// snapshot):
+//   Libv2ray.initCoreEnv(String envPath, String xudpKey)
+//   Libv2ray.newCoreController(CoreCallbackHandler)
+//   Libv2ray.checkVersionX()
+//   CoreController.startLoop(String configJson) / stopLoop()
+//   CoreController.queryStats(String tag, String name) / getIsRunning()
+//   CoreCallbackHandler { long startup(); long shutdown();
+//                         long onEmitStatus(long, String); }
+// initCoreEnv(envPath, "") sets v2ray.location.asset/cert to
+// envPath (the app's files dir); the core's file reader falls back
+// to the APK's assets/ for geoip.dat / geosite.dat when they are
+// not on disk, so the geo files are packaged in assets/ and NOT
+// copied to files at runtime (same as v1.4.0).
 //
-// Socket bypass: sing-box has no per-socket protect() here — the
-// app's own package is excluded from the VPN
-// (addDisallowedApplication in AioVpnService), so the core's
-// outbound sockets bypass the tunnel instead of looping through
-// it. If a method name differs in another libbox version, adjust
-// ONLY SingBoxCore.kt (VpnCore is the single touch-point).
+// The core runs a local SOCKS inbound on 127.0.0.1:10808 — the ONE
+// unified SOCKS port (hev-socks5-tunnel, refreshIp and the API proxy
+// selector all point here). Socket bypass: libv2ray has no
+// per-socket protect() in this API — the app's own package is
+// excluded from the VPN (addDisallowedApplication in AioVpnService),
+// so the core's outbound sockets bypass the tunnel instead of
+// looping through it. If a method name differs in another libv2ray
+// version, adjust ONLY this file (VpnCore is the single touch-point).
+//
+// Config format: the v4 JSON format (serial.LoadJSONConfig) — the
+// loader startLoop uses. Every outbound below was verified against
+// the v2ray-core v5.56.0 source (infra/conf/v4/*).
+//
+// SUPPORTED outbounds (this build):
+//   VMess (tcp/ws/grpc, TLS), VLESS (tcp/ws/grpc, TLS + alpn +
+//   xtls-rprx-vision flow), Trojan (TLS), Shadowsocks (any method),
+//   SOCKS (v5, user/pass or none), HTTP (user/pass or none),
+//   Hysteria2 (password auth, TLS + alpn h3 + pinSHA256 +
+//   congestion bbr with up/down Mbps + UDP extension).
+//
+// NOT supported — the core genuinely cannot do these through its
+// v4 JSON loader, so the links are refused at import (parse
+// returns null, isUnsupportedProtocol() tells the UI why) and an
+// already-saved server of one of these shows "unsupported" instead
+// of crashing:
+//   * TUIC — no TUIC outbound exists in v2ray-core at all.
+//   * WireGuard — the outbound exists in the proto but the v4 JSON
+//     loader has no builder for it (only a "wireguard" TCP header
+//     authenticator, which is unrelated).
+//   * VLESS Reality (security=reality) — no reality in v2ray-core.
+//   * VLESS/VMess xhttp / httpupgrade transport — the httpupgrade
+//     transport EXISTS in the core, but the v4 StreamConfig has no
+//     httpupgradeSettings field and TransportProtocol.Build() has
+//     no "httpupgrade" case, so a v4 config naming it fails the
+//     whole config build ("unknown transport protocol"). Mapping
+//     it to ws would be the wrong wire protocol, so it is refused.
+//   * Hysteria2 obfs=salamander — the hy2 transport Config has no
+//     obfs field. Hysteria2 port hopping (mport) is likewise not
+//     expressible — the main port is used, mport is ignored.
+//   * uTLS fingerprint (?fp=) — the v4 TLS config has no
+//     fingerprint field; the value is dropped and the connection
+//     still works without it.
 // =====================================================================
 
 
@@ -49,15 +105,14 @@ sealed class ParsedServer {
 
     /**
      * VLESS (v1.3.0 — user-added keys / subscriptions). Transports:
-     * "tcp" (plain or TLS), "ws", "httpupgrade" and "grpc". NOTE the
-     * transport name "httpupgrade": v2ray-core (this AAR) calls the
-     * HTTP-Upgrade transport that, and its streamSettings key is
-     * "httpUpgradeSettings" — the "xhttp" name in VLESS links means
-     * the SAME wire transport, so parseVless maps xhttp ->
-     * httpupgrade (verified against libgojni.so strings: the core
-     * has transport/internet/httpupgrade and NO "xhttp" config).
-     * Reality ("security=reality") is NOT supported — those links
-     * are refused at add time (parseVless returns null).
+     * "tcp" (plain or TLS), "ws" and "grpc". Reality
+     * ("security=reality") is NOT supported — those links are
+     * refused at add time (parseVless returns null). xhttp /
+     * httpupgrade is NOT supported either (the v2ray-core v4 JSON
+     * loader cannot express the httpupgrade transport — see the
+     * header comment), so those links are refused too.
+     * ?fp= (uTLS fingerprint) is dropped by the builder — the v4
+     * TLS config has no fingerprint field.
      */
     data class Vless(
         val address: String, val port: Int, val uuid: String,
@@ -69,15 +124,18 @@ sealed class ParsedServer {
     ) : ParsedServer()
 
     /**
-     * Hysteria2 (v1.4.0 — sing-box core, NOT V2Ray). Link form:
+     * Hysteria2 (v1.4.4 — V2Ray core). Link form:
      * `hysteria2://<password>@<host>:<port>/?sni=..&obfs=salamander
      * &obfs-password=..&insecure=1&pinSHA256=..&mport=20000-30000
      * &upmbps=100&downmbps=100&alpn=h3#name` (`hy2://` is the same).
      * The userinfo is the whole password: Hysteria2's userpass auth
-     * (`user:password`) is NOT a separate mode in sing-box, the docs
-     * say to fill the `user:password` combination in as the password,
-     * so no split is done here.
-     * `mport` (port hopping range) becomes sing-box `server_ports`.
+     * (`user:password`) is NOT a separate mode, the docs say to fill
+     * the `user:password` combination in as the password, so no
+     * split is done here.
+     * `obfs=salamander` links are REFUSED (parse returns null) —
+     * the v2ray-core hy2 transport has no obfs field.
+     * `mport` (port hopping range) is parsed but IGNORED by the
+     * builder — the core has no port hopping; the main port is used.
      */
     data class Hysteria2(
         val address: String, val port: Int, val password: String,
@@ -88,39 +146,24 @@ sealed class ParsedServer {
     ) : ParsedServer()
 
     /**
-     * TUIC v5 (v1.4.0 — sing-box core). Link form:
-     * `tuic://<uuid>:<password>@<host>:<port>/?congestion_control=bbr
-     * &alpn=h3&sni=..&udp_relay_mode=native&allow_insecure=0#name`.
-     * TLS is REQUIRED by the TUIC spec — the builder always emits a
-     * tls block (alpn defaults to h3, the TUIC default).
+     * SOCKS (v1.4.4 — V2Ray core). Link form:
+     * `socks://<user>:<pass>@<host>:<port>#name` or
+     * `socks5://<host>:<port>#name` (no auth). The core's SOCKS
+     * outbound defaults to version 5; the builder emits "5"
+     * explicitly.
      */
-    data class Tuic(
-        val address: String, val port: Int, val uuid: String, val password: String,
-        val congestionControl: String, val udpRelayMode: String,
-        val sni: String, val insecure: Boolean, val alpn: List<String>,
-        val zeroRttHandshake: Boolean
+    data class Socks(
+        val address: String, val port: Int,
+        val username: String, val password: String
     ) : ParsedServer()
 
     /**
-     * WireGuard (v1.4.0 — sing-box core, as an ENDPOINT, not an
-     * outbound: the `wireguard` outbound was deprecated in sing-box
-     * 1.11.0 and REMOVED in 1.13.0, so v1.14.8 only has the
-     * WireGuard endpoint — see SingBoxConfigBuilder).
-     * Link form:
-     * `wireguard://<privateKey>@<endpoint-host>:<endpoint-port>/
-     * ?publickey=<peerPub>&address=10.0.0.2/32&allowedIPs=0.0.0.0/0
-     * &mtu=1408&presharedkey=..&reserved=0,0,0
-     * &persistentKeepalive=25#name` (`wg://` is the same).
-     * The endpoint host:port IS the peer; `address` is the local
-     * interface address (defaults to 10.0.0.2/32 when the link omits
-     * it — the endpoint schema requires it).
+     * HTTP proxy (v1.4.4 — V2Ray core). Link form:
+     * `http://<user>:<pass>@<host>:<port>#name` (or no auth).
      */
-    data class WireGuard(
-        val endpointAddress: String, val endpointPort: Int,
-        val privateKey: String, val publicKey: String,
-        val preSharedKey: String, val localAddress: List<String>,
-        val allowedIps: List<String>, val mtu: Int,
-        val reserved: List<Int>, val persistentKeepalive: Int
+    data class Http(
+        val address: String, val port: Int,
+        val username: String, val password: String
     ) : ParsedServer()
 }
 
@@ -154,10 +197,48 @@ object ServerLinkParser {
                 parseTrojan(raw.substringAfter("://"))
             raw.startsWith("hysteria2://") || raw.startsWith("hy2://") ->
                 parseHysteria2(raw.substringAfter("://"))
-            raw.startsWith("tuic://") -> parseTuic(raw.substringAfter("://"))
-            raw.startsWith("wireguard://") || raw.startsWith("wg://") ->
-                parseWireGuard(raw.substringAfter("://"))
+            raw.startsWith("socks://") || raw.startsWith("socks5://") ->
+                parseSocks(raw.substringAfter("://"))
+            raw.startsWith("http://") -> parseHttp(raw.removePrefix("http://"))
+            // tuic://, wireguard://, wg:// — no such outbound in the
+            // v2ray-core v4 loader; refused (see isUnsupportedProtocol).
             else -> null
+        }
+    }
+
+    /**
+     * True when the link names a protocol the V2Ray core genuinely
+     * cannot do (as opposed to a malformed link): TUIC, WireGuard,
+     * VLESS Reality, VLESS/VMess xhttp/httpupgrade, Hysteria2 with
+     * obfs. The UI uses this to show "unsupported" instead of
+     * "invalid key".
+     */
+    fun isUnsupportedProtocol(link: String): Boolean {
+        val raw = link.trim()
+        return when {
+            raw.startsWith("tuic://") ||
+                raw.startsWith("wireguard://") || raw.startsWith("wg://") -> true
+            raw.startsWith("vless://") -> {
+                try {
+                    val uri = URI(raw)
+                    val params = queryParams(uri)
+                    params["security"]?.lowercase() == "reality" ||
+                        params["type"]?.lowercase() in listOf("xhttp", "httpupgrade")
+                } catch (_: Exception) { false }
+            }
+            raw.startsWith("vmess://") -> {
+                try {
+                    val json = JSONObject(decodeBase64Text(raw.removePrefix("vmess://")) ?: return false)
+                    json.optString("net", "tcp").lowercase() in listOf("xhttp", "httpupgrade")
+                } catch (_: Exception) { false }
+            }
+            raw.startsWith("hysteria2://") || raw.startsWith("hy2://") -> {
+                try {
+                    val uri = URI("hysteria2://" + raw.substringAfter("://"))
+                    queryParams(uri)["obfs"]?.lowercase() == "salamander"
+                } catch (_: Exception) { false }
+            }
+            else -> false
         }
     }
 
@@ -173,13 +254,6 @@ object ServerLinkParser {
     private fun paramBool(params: Map<String, String>, vararg names: String): Boolean =
         names.any { params[it]?.lowercase() in listOf("1", "true", "yes") }
 
-    /**
-     * Base64 fields (WireGuard keys) come URL-encoded in links; a raw
-     * '+' that survived as a space after URL decoding can only have
-     * been a '+' (base64 has no spaces), so repair it.
-     */
-    private fun fixBase64(s: String): String = s.replace(' ', '+')
-
     private fun parseHysteria2(rest: String): ParsedServer.Hysteria2? {
         return try {
             val uri = URI("hysteria2://" + rest)
@@ -187,7 +261,11 @@ object ServerLinkParser {
             val host = uri.host ?: return null
             val port = if (uri.port > 0) uri.port else 443
             val params = queryParams(uri)
-            // Port hopping: mport=20000-30000 -> sing-box "20000:30000".
+            // obfs=salamander cannot be expressed in the v2ray-core
+            // hy2 transport — refuse the link (unsupported, not invalid).
+            if (params["obfs"]?.lowercase() == "salamander") return null
+            // Port hopping: mport=20000-30000 is parsed but IGNORED
+            // by the builder (the core has no port hopping).
             val serverPorts = params["mport"]?.takeIf { it.isNotBlank() }?.let { range ->
                 val parts = range.split("-").map { it.trim() }
                 if (parts.size == 2 && parts[0].toIntOrNull() != null && parts[1].toIntOrNull() != null) {
@@ -214,78 +292,34 @@ object ServerLinkParser {
         }
     }
 
-    private fun parseTuic(rest: String): ParsedServer.Tuic? {
+    private fun parseSocks(rest: String): ParsedServer.Socks? {
         return try {
-            val uri = URI("tuic://" + rest)
-            val userinfo = uri.userInfo?.takeIf { it.isNotBlank() } ?: return null
+            val uri = URI("socks://" + rest)
             val host = uri.host ?: return null
-            val port = if (uri.port > 0) uri.port else 443
-            val params = queryParams(uri)
-            // userinfo is "uuid:password" (v2rayNG form); some links
-            // carry the password as ?password= instead.
+            val port = if (uri.port > 0) uri.port else 1080
+            val userinfo = uri.userInfo ?: ""
             val colon = userinfo.indexOf(":")
-            val uuid = if (colon >= 0) userinfo.substring(0, colon) else userinfo
-            val password = if (colon >= 0) userinfo.substring(colon + 1)
-                else params["password"] ?: ""
-            if (uuid.isBlank() || password.isBlank()) return null
-            val cc = params["congestion_control"]?.lowercase().orEmpty()
-            val ccOk = if (cc in listOf("cubic", "bbr", "new_reno")) cc else "cubic"
-            val relay = params["udp_relay_mode"]?.lowercase().orEmpty()
-            ParsedServer.Tuic(
-                address = host,
-                port = port,
-                uuid = uuid,
-                password = password,
-                congestionControl = ccOk,
-                udpRelayMode = if (relay in listOf("native", "quic")) relay else "native",
-                sni = params["sni"]?.takeIf { it.isNotBlank() } ?: host,
-                insecure = paramBool(params, "insecure", "allow_insecure", "allowInsecure"),
-                alpn = params["alpn"]?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
-                    ?: listOf("h3"),
-                zeroRttHandshake = paramBool(params, "zero_rtt_handshake", "zeroRTTHandshake")
-            )
+            val username = if (colon >= 0) URLDecoder.decode(userinfo.substring(0, colon), "UTF-8") else userinfo
+            val password = if (colon >= 0) URLDecoder.decode(userinfo.substring(colon + 1), "UTF-8") else ""
+            ParsedServer.Socks(host, port, username, password)
         } catch (e: Exception) {
-            AppLog.e("LinkParser", "bad tuic link")
+            AppLog.e("LinkParser", "bad socks link")
             null
         }
     }
 
-    private fun parseWireGuard(rest: String): ParsedServer.WireGuard? {
+    private fun parseHttp(rest: String): ParsedServer.Http? {
         return try {
-            val uri = URI("wireguard://" + rest)
+            val uri = URI("http://" + rest)
             val host = uri.host ?: return null
-            val port = if (uri.port > 0) uri.port else 51820
-            val params = queryParams(uri)
-            // Private key is the userinfo; some links put it in
-            // ?privatekey= instead.
-            val privateKey = fixBase64(
-                uri.userInfo?.takeIf { it.isNotBlank() }
-                    ?: params["privatekey"] ?: params["privateKey"] ?: ""
-            )
-            val publicKey = fixBase64(params["publickey"] ?: params["publicKey"] ?: "")
-            if (privateKey.isBlank() || publicKey.isBlank()) return null
-            val reserved = params["reserved"]?.split(",")
-                ?.mapNotNull { it.trim().toIntOrNull() }?.takeIf { it.isNotEmpty() }
-                ?: emptyList()
-            ParsedServer.WireGuard(
-                endpointAddress = host,
-                endpointPort = port,
-                privateKey = privateKey,
-                publicKey = publicKey,
-                preSharedKey = fixBase64(params["presharedkey"] ?: params["pre_shared_key"] ?: ""),
-                localAddress = params["address"]?.split(",")?.map { it.trim() }
-                    ?.filter { it.isNotEmpty() } ?: listOf("10.0.0.2/32"),
-                allowedIps = params["allowedIPs"]?.split(",")?.map { it.trim() }
-                    ?.filter { it.isNotEmpty() }
-                    ?: params["allowed_ips"]?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() }
-                    ?: listOf("0.0.0.0/0", "::/0"),
-                mtu = params["mtu"]?.toIntOrNull()?.takeIf { it > 0 } ?: 1408,
-                reserved = reserved,
-                persistentKeepalive = params["persistentKeepalive"]?.toIntOrNull()
-                    ?: params["persistent_keepalive_interval"]?.toIntOrNull() ?: 25
-            )
+            val port = if (uri.port > 0) uri.port else 8080
+            val userinfo = uri.userInfo ?: ""
+            val colon = userinfo.indexOf(":")
+            val username = if (colon >= 0) URLDecoder.decode(userinfo.substring(0, colon), "UTF-8") else userinfo
+            val password = if (colon >= 0) URLDecoder.decode(userinfo.substring(colon + 1), "UTF-8") else ""
+            ParsedServer.Http(host, port, username, password)
         } catch (e: Exception) {
-            AppLog.e("LinkParser", "bad wireguard link")
+            AppLog.e("LinkParser", "bad http link")
             null
         }
     }
@@ -293,12 +327,16 @@ object ServerLinkParser {
     private fun parseVmess(b64: String): ParsedServer.Vmess? {
         return try {
             val json = JSONObject(decodeBase64Text(b64) ?: return null)
+            // xhttp / httpupgrade cannot be expressed in the v4 JSON
+            // loader — refuse the link (unsupported, not invalid).
+            val net = json.optString("net", "tcp").ifBlank { "tcp" }.lowercase()
+            if (net == "xhttp" || net == "httpupgrade") return null
             ParsedServer.Vmess(
                 address = json.optString("add"),
                 port = json.optInt("port", 443),
                 uuid = json.optString("id"),
                 alterId = json.optInt("aid", 0),
-                network = json.optString("net", "tcp").ifBlank { "tcp" },
+                network = net,
                 host = json.optString("host"),
                 path = json.optString("path"),
                 tls = json.optString("tls", "none").ifBlank { "none" }
@@ -382,10 +420,15 @@ object ServerLinkParser {
             val security = params["security"]?.lowercase().orEmpty()
             if (security == "reality") return null
             // "xhttp" (the name panels use) is v2ray-core's
-            // "httpupgrade" transport — same wire protocol.
-            val network = when (params["type"]?.lowercase().orEmpty()) {
+            // "httpupgrade" transport — but the v4 JSON loader cannot
+            // express it (no httpupgradeSettings field, no
+            // "httpupgrade" case in TransportProtocol.Build()), so
+            // refuse the link instead of mapping it to ws (which
+            // would be the wrong wire protocol).
+            val type = params["type"]?.lowercase().orEmpty()
+            if (type == "xhttp" || type == "httpupgrade") return null
+            val network = when (type) {
                 "ws" -> "ws"
-                "xhttp", "httpupgrade" -> "httpupgrade"
                 "grpc" -> "grpc"
                 else -> "tcp"
             }
@@ -411,13 +454,378 @@ object ServerLinkParser {
     }
 }
 
+// ---- V2Ray config builder -------------------------------------------
+
+object V2RayConfigBuilder {
+    const val SOCKS_PORT = 10808
+
+    /** Build the V2Ray (v4 JSON) config for one parsed server. */
+    fun build(server: ParsedServer, dnsServers: List<String>): String {
+        val outbound = when (server) {
+            is ParsedServer.Vmess -> vmessOutbound(server)
+            is ParsedServer.Shadowsocks -> ssOutbound(server)
+            is ParsedServer.Trojan -> trojanOutbound(server)
+            is ParsedServer.Vless -> vlessOutbound(server)
+            is ParsedServer.Hysteria2 -> hysteria2Outbound(server)
+            is ParsedServer.Socks -> socksOutbound(server)
+            is ParsedServer.Http -> httpOutbound(server)
+        }
+        val config = JSONObject().apply {
+            put("log", JSONObject().put("loglevel", "warning"))
+            put("inbounds", JSONArray().apply {
+                put(JSONObject().apply {
+                    put("port", SOCKS_PORT)
+                    put("protocol", "socks")
+                    put("settings", JSONObject().put("auth", "noauth").put("udp", true))
+                    put("tag", "socks-in")
+                })
+            })
+            put("outbounds", JSONArray().apply {
+                put(outbound)
+                put(JSONObject().put("protocol", "freedom").put("tag", "direct"))
+                put(JSONObject().put("protocol", "blackhole").put("tag", "block"))
+            })
+            put("routing", JSONObject().apply {
+                put("rules", JSONArray().apply {
+                    put(JSONObject().apply {
+                        put("type", "field")
+                        put("ip", JSONArray().put("geoip:private"))
+                        put("outboundTag", "direct")
+                    })
+                    put(JSONObject().apply {
+                        put("type", "field")
+                        put("domain", JSONArray().put("geosite:private"))
+                        put("outboundTag", "direct")
+                    })
+                    put(JSONObject().apply {
+                        put("type", "field")
+                        put("port", "0-65535")
+                        put("outboundTag", "proxy")
+                    })
+                })
+            })
+            put("dns", JSONObject().apply {
+                put("servers", JSONArray().apply {
+                    (dnsServers.ifEmpty { listOf("8.8.8.8", "1.1.1.1") }).forEach { put(it) }
+                })
+            })
+        }
+        return config.toString()
+    }
+
+    /** v4 mux block — multiplexes many streams over one connection
+     * (v1.3.6 sing-box lesson: without it, heavy pages with dozens
+     * of connections stalled on repeated handshakes). */
+    private fun muxBlock(): JSONObject = JSONObject().apply {
+        put("enabled", true)
+        put("concurrency", 8)
+    }
+
+    private fun tlsSettings(serverName: String, alpn: List<String> = emptyList(), allowInsecure: Boolean = false, pinSHA256: String = ""): JSONObject =
+        JSONObject().apply {
+            put("serverName", serverName)
+            put("allowInsecure", allowInsecure)
+            if (alpn.isNotEmpty()) {
+                put("alpn", JSONArray().apply { alpn.forEach { put(it) } })
+            }
+            // Pinned peer certificate chain (Hysteria2 pinSHA256):
+            // the v4 TLS config DOES carry this field.
+            if (pinSHA256.isNotBlank()) {
+                put("pinnedPeerCertificateChainSha256", JSONArray().put(pinSHA256))
+            }
+            // NOTE: no uTLS fingerprint field exists in the v4 TLS
+            // config — a VLESS ?fp= value is dropped, not emitted.
+        }
+
+    private fun streamSettings(
+        network: String,
+        security: String,
+        tls: JSONObject?,
+        wsHost: String = "", wsPath: String = "",
+        grpcServiceName: String = "",
+        hy2: JSONObject? = null
+    ): JSONObject = JSONObject().apply {
+        put("network", network)
+        put("security", security)
+        if (tls != null) put("tlsSettings", tls)
+        if (network == "ws") {
+            put("wsSettings", JSONObject().apply {
+                put("path", wsPath.ifBlank { "/" })
+                put("headers", JSONObject().put("Host", wsHost))
+            })
+        }
+        if (network == "grpc") {
+            put("grpcSettings", JSONObject().apply {
+                put("serviceName", grpcServiceName)
+            })
+        }
+        if (hy2 != null) put("hy2Settings", hy2)
+    }
+
+    private fun vmessOutbound(s: ParsedServer.Vmess): JSONObject {
+        val network = if (s.network in listOf("tcp", "ws", "grpc")) s.network else "tcp"
+        val tls = s.tls.equals("tls", ignoreCase = true)
+        return JSONObject().apply {
+            put("protocol", "vmess")
+            put("settings", JSONObject().put("vnext", JSONArray().put(JSONObject().apply {
+                put("address", s.address)
+                put("port", s.port)
+                put("users", JSONArray().put(JSONObject().apply {
+                    put("id", s.uuid)
+                    put("alterId", s.alterId)
+                    put("security", "auto")
+                }))
+            })))
+            put("streamSettings", streamSettings(
+                network = network,
+                security = if (tls) "tls" else "none",
+                tls = if (tls) tlsSettings(s.host.ifBlank { s.address }) else null,
+                wsHost = s.host.ifBlank { s.address },
+                wsPath = s.path
+            ))
+            put("mux", muxBlock())
+            put("tag", "proxy")
+        }
+    }
+
+    private fun ssOutbound(s: ParsedServer.Shadowsocks): JSONObject {
+        return JSONObject().apply {
+            put("protocol", "shadowsocks")
+            put("settings", JSONObject().put("servers", JSONArray().put(JSONObject().apply {
+                put("address", s.address)
+                put("port", s.port)
+                put("method", s.method)
+                put("password", s.password)
+            })))
+            put("streamSettings", JSONObject().put("network", "tcp"))
+            put("mux", muxBlock())
+            put("tag", "proxy")
+        }
+    }
+
+    private fun trojanOutbound(s: ParsedServer.Trojan): JSONObject {
+        return JSONObject().apply {
+            put("protocol", "trojan")
+            put("settings", JSONObject().put("servers", JSONArray().put(JSONObject().apply {
+                put("address", s.address)
+                put("port", s.port)
+                put("password", s.password)
+            })))
+            put("streamSettings", streamSettings(
+                network = "tcp",
+                security = "tls",
+                tls = tlsSettings(s.sni)
+            ))
+            put("mux", muxBlock())
+            put("tag", "proxy")
+        }
+    }
+
+    private fun vlessOutbound(s: ParsedServer.Vless): JSONObject {
+        val tls = s.security.equals("tls", ignoreCase = true)
+        val user = JSONObject().apply {
+            put("id", s.uuid)
+            // The v4 VLESS account REQUIRES encryption "none".
+            put("encryption", "none")
+            if (s.flow.isNotBlank()) put("flow", s.flow)
+        }
+        return JSONObject().apply {
+            put("protocol", "vless")
+            put("settings", JSONObject().put("vnext", JSONArray().put(JSONObject().apply {
+                put("address", s.address)
+                put("port", s.port)
+                put("users", JSONArray().put(user))
+            })))
+            put("streamSettings", streamSettings(
+                network = s.network,
+                security = if (tls) "tls" else "none",
+                tls = if (tls) tlsSettings(s.sni.ifBlank { s.address }, s.alpn) else null,
+                wsHost = s.host.ifBlank { s.address },
+                wsPath = s.path,
+                grpcServiceName = s.serviceName
+            ))
+            put("mux", muxBlock())
+            put("tag", "proxy")
+        }
+    }
+
+    private fun hysteria2Outbound(s: ParsedServer.Hysteria2): JSONObject {
+        // The v4 Hysteria2 settings carry ONLY the server list — the
+        // password lives in the hy2 transport settings (see header).
+        // TLS is REQUIRED by the Hysteria2 spec.
+        val hy2 = JSONObject().apply {
+            put("password", s.password)
+            if (s.upMbps > 0 || s.downMbps > 0) {
+                put("congestion", JSONObject().apply {
+                    put("type", "bbr")
+                    put("up_mbps", s.upMbps)
+                    put("down_mbps", s.downMbps)
+                })
+            }
+            put("use_udp_extension", true)
+        }
+        return JSONObject().apply {
+            put("protocol", "hysteria2")
+            put("settings", JSONObject().put("servers", JSONArray().put(JSONObject().apply {
+                put("address", s.address)
+                put("port", s.port)
+            })))
+            put("streamSettings", streamSettings(
+                network = "hysteria2",
+                security = "tls",
+                tls = tlsSettings(
+                    serverName = s.sni.ifBlank { s.address },
+                    alpn = s.alpn.ifEmpty { listOf("h3") },
+                    allowInsecure = s.insecure,
+                    pinSHA256 = s.pinSHA256
+                ),
+                hy2 = hy2
+            ))
+            put("tag", "proxy")
+        }
+    }
+
+    private fun socksOutbound(s: ParsedServer.Socks): JSONObject {
+        val server = JSONObject().apply {
+            put("address", s.address)
+            put("port", s.port)
+            if (s.username.isNotBlank()) {
+                put("users", JSONArray().put(JSONObject().apply {
+                    put("user", s.username)
+                    put("pass", s.password)
+                }))
+            }
+        }
+        return JSONObject().apply {
+            put("protocol", "socks")
+            put("settings", JSONObject().apply {
+                put("servers", JSONArray().put(server))
+                put("version", "5")
+            })
+            put("streamSettings", JSONObject().put("network", "tcp"))
+            put("tag", "proxy")
+        }
+    }
+
+    private fun httpOutbound(s: ParsedServer.Http): JSONObject {
+        val server = JSONObject().apply {
+            put("address", s.address)
+            put("port", s.port)
+            if (s.username.isNotBlank()) {
+                put("users", JSONArray().put(JSONObject().apply {
+                    put("user", s.username)
+                    put("pass", s.password)
+                }))
+            }
+        }
+        return JSONObject().apply {
+            put("protocol", "http")
+            put("settings", JSONObject().put("servers", JSONArray().put(server)))
+            put("streamSettings", JSONObject().put("network", "tcp"))
+            put("tag", "proxy")
+        }
+    }
+}
+
 // ---- Core bridge ----------------------------------------------------
 
 interface VpnCore {
-    /** Start the core with a sing-box JSON config. Returns false on failure. */
+    /** Start the core with a V2Ray JSON config. Returns false on failure. */
     fun start(configJson: String): Boolean
     fun stop()
     val isRunning: Boolean
     fun uplinkBytes(): Long
     fun downlinkBytes(): Long
+}
+
+/** Core status callback — the core calls these on start/stop and
+ * for status lines. This app logs the status lines and does
+ * nothing else; the core needs no protect() here (the app package
+ * is excluded from the VPN in AioVpnService). */
+private class V2RayCallbackHandler : CoreCallbackHandler {
+    override fun startup(): Long {
+        AppLog.d("VpnCore", "core startup callback")
+        return 0L
+    }
+
+    override fun shutdown(): Long {
+        AppLog.d("VpnCore", "core shutdown callback")
+        return 0L
+    }
+
+    override fun onEmitStatus(code: Long, message: String): Long {
+        AppLog.d("VpnCore", "core status [$code]: $message")
+        return 0L
+    }
+}
+
+/**
+ * libv2ray bridge on the CoreController API (v5.56.0).
+ * startLoop throws on a bad config, so a broken config fails here
+ * instead of starting a broken tunnel.
+ */
+class LibV2RayCore(context: Context) : VpnCore {
+
+    private var controller: CoreController? = null
+
+    init {
+        ensureEnv(context.applicationContext)
+    }
+
+    override fun start(configJson: String): Boolean {
+        return try {
+            val c = Libv2ray.newCoreController(V2RayCallbackHandler())
+            c.startLoop(configJson)
+            controller = c
+            AppLog.d("VpnCore", "core started")
+            true
+        } catch (e: Exception) {
+            AppLog.e("VpnCore", "core start failed", e)
+            try { controller?.stopLoop() } catch (_: Exception) { }
+            controller = null
+            false
+        }
+    }
+
+    override fun stop() {
+        try {
+            controller?.stopLoop()
+        } catch (e: Exception) {
+            AppLog.e("VpnCore", "core stop failed", e)
+        } finally {
+            controller = null
+        }
+    }
+
+    override val isRunning: Boolean
+        get() = try { controller?.isRunning == true } catch (_: Exception) { false }
+
+    override fun uplinkBytes(): Long =
+        try { controller?.queryStats("proxy", "uplink") ?: 0L } catch (_: Exception) { 0L }
+
+    override fun downlinkBytes(): Long =
+        try { controller?.queryStats("proxy", "downlink") ?: 0L } catch (_: Exception) { 0L }
+
+    companion object {
+        private val envDone = AtomicBoolean(false)
+
+        /**
+         * initCoreEnv is process-global (asset/cert paths + the
+         * Android-asset fallback file reader) — run it once.
+         * envPath is the app's files dir; the second arg is the
+         * XUDP base key, unused here (empty).
+         */
+        fun ensureEnv(context: Context) {
+            if (envDone.getAndSet(true)) return
+            try {
+                Libv2ray.initCoreEnv(context.filesDir.absolutePath, "")
+                AppLog.d("VpnCore", "libv2ray version: ${Libv2ray.checkVersionX()}")
+            } catch (e: Exception) {
+                // Let the next start() attempt surface the failure;
+                // allow a retry by clearing the flag.
+                envDone.set(false)
+                AppLog.e("VpnCore", "initCoreEnv failed", e)
+            }
+        }
+    }
 }

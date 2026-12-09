@@ -45,8 +45,8 @@ fun NetworkCanvas(darkTheme: Boolean, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     val dotPx = with(density) { 2.4.dp.toPx() }
     val linkDistPx = with(density) { 110.dp.toPx() }
-    val dotColor = if (darkTheme) Gold else GoldDeep
-    val lineColor = if (darkTheme) Gold else GoldDeep
+    val dotColor = AccentText()
+    val lineColor = AccentText()
 
     // One stable particle field per composition (not per frame).
     val particles = remember {
