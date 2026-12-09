@@ -123,7 +123,10 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         if (result.resultCode == RESULT_OK) {
-            pendingServer?.let { VpnManager.start(this, it, viewModel.prefs, viewModel.repository) }
+            // (v1.4.5) never let a start failure escape to the UI
+            // thread — VpnManager.start is already guarded, this is
+            // belt and braces.
+            pendingServer?.let { runCatching { VpnManager.start(this, it, viewModel.prefs, viewModel.repository) } }
         }
         pendingServer = null
     }
@@ -459,7 +462,10 @@ class MainActivity : ComponentActivity() {
             pendingServer = server
             vpnPermissionLauncher.launch(prep)
         } else {
-            VpnManager.start(this, server, viewModel.prefs, viewModel.repository)
+            // (v1.4.5) never let a start failure escape to the UI
+            // thread — VpnManager.start is already guarded, this is
+            // belt and braces.
+            runCatching { VpnManager.start(this, server, viewModel.prefs, viewModel.repository) }
         }
     }
 

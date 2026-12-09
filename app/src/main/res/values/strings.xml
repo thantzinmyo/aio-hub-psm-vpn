@@ -73,6 +73,7 @@
     <string name="server_config_error">This server config is invalid.</string>
     <string name="unsupported_protocol_error">This server type is not supported by the VPN core.</string>
     <string name="vpn_permission_error">VPN permission was not granted.</string>
+    <string name="vpn_in_use_error">Another VPN is already connected. Disconnect it first, then try again.</string>
     <string name="speed_up">↑ Upload</string>
     <string name="speed_down">↓ Download</string>
     <string name="ip_address">IP address</string>

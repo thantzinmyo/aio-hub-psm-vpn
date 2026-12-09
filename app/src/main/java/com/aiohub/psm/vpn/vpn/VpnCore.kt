@@ -629,6 +629,10 @@ object V2RayConfigBuilder {
             put("encryption", "none")
             if (s.flow.isNotBlank()) put("flow", s.flow)
         }
+        // (v1.4.5) xtls-rprx-vision does NOT support mux — the core
+        // rejects a vision outbound carrying a mux block, so the
+        // connect fails with "core_start". Omit mux for vision.
+        val useMux = !s.flow.equals("xtls-rprx-vision", ignoreCase = true)
         return JSONObject().apply {
             put("protocol", "vless")
             put("settings", JSONObject().put("vnext", JSONArray().put(JSONObject().apply {
@@ -644,7 +648,7 @@ object V2RayConfigBuilder {
                 wsPath = s.path,
                 grpcServiceName = s.serviceName
             ))
-            put("mux", muxBlock())
+            if (useMux) put("mux", muxBlock())
             put("tag", "proxy")
         }
     }
@@ -779,9 +783,13 @@ class LibV2RayCore(context: Context) : VpnCore {
             controller = c
             AppLog.d("VpnCore", "core started")
             true
-        } catch (e: Exception) {
-            AppLog.e("VpnCore", "core start failed", e)
-            try { controller?.stopLoop() } catch (_: Exception) { }
+        } catch (t: Throwable) {
+            // (v1.4.5) catch Throwable, not just Exception: a
+            // native-bridge failure surfaces as an Error (LinkageError,
+            // UnsatisfiedLinkError, ...) and must fail here instead
+            // of escaping to the service coroutine.
+            AppLog.e("VpnCore", "core start failed", t)
+            try { controller?.stopLoop() } catch (_: Throwable) { }
             controller = null
             false
         }
@@ -790,21 +798,21 @@ class LibV2RayCore(context: Context) : VpnCore {
     override fun stop() {
         try {
             controller?.stopLoop()
-        } catch (e: Exception) {
-            AppLog.e("VpnCore", "core stop failed", e)
+        } catch (t: Throwable) {
+            AppLog.e("VpnCore", "core stop failed", t)
         } finally {
             controller = null
         }
     }
 
     override val isRunning: Boolean
-        get() = try { controller?.isRunning == true } catch (_: Exception) { false }
+        get() = try { controller?.isRunning == true } catch (_: Throwable) { false }
 
     override fun uplinkBytes(): Long =
-        try { controller?.queryStats("proxy", "uplink") ?: 0L } catch (_: Exception) { 0L }
+        try { controller?.queryStats("proxy", "uplink") ?: 0L } catch (_: Throwable) { 0L }
 
     override fun downlinkBytes(): Long =
-        try { controller?.queryStats("proxy", "downlink") ?: 0L } catch (_: Exception) { 0L }
+        try { controller?.queryStats("proxy", "downlink") ?: 0L } catch (_: Throwable) { 0L }
 
     companion object {
         private val envDone = AtomicBoolean(false)
@@ -820,11 +828,11 @@ class LibV2RayCore(context: Context) : VpnCore {
             try {
                 Libv2ray.initCoreEnv(context.filesDir.absolutePath, "")
                 AppLog.d("VpnCore", "libv2ray version: ${Libv2ray.checkVersionX()}")
-            } catch (e: Exception) {
+            } catch (t: Throwable) {
                 // Let the next start() attempt surface the failure;
                 // allow a retry by clearing the flag.
                 envDone.set(false)
-                AppLog.e("VpnCore", "initCoreEnv failed", e)
+                AppLog.e("VpnCore", "initCoreEnv failed", t)
             }
         }
     }

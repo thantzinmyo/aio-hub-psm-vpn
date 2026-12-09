@@ -128,7 +128,7 @@ fun RedeemScreen(viewModel: MainViewModel) {
         if (premium.isPremium) {
             Card(
                 modifier = Modifier.fillMaxWidth().border(1.dp, Accent().copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
-                colors = CardDefaults.cardColors(containerColor = Accent().copy(alpha = 0.28f)),
+                colors = CardDefaults.cardColors(containerColor = Accent().copy(alpha = 0.28f), contentColor = MaterialTheme.colorScheme.onSurface),
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Column(Modifier.padding(16.dp)) {
@@ -253,7 +253,7 @@ fun RedeemScreen(viewModel: MainViewModel) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
-                    containerColor = Accent().copy(alpha = 0.12f)
+                    containerColor = Accent().copy(alpha = 0.12f), contentColor = MaterialTheme.colorScheme.onSurface
                 ),
                 shape = RoundedCornerShape(16.dp)
             ) {
@@ -342,13 +342,21 @@ private fun SettingsItemLabel(text: String) {
 private fun SubScreenHeader(title: String, onBack: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+            // (v1.4.5) explicit theme colour: the default Icon tint
+            // is LocalContentColor (black), so the arrow was
+            // black-on-black in the dark theme.
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = stringResource(R.string.back),
+                tint = MaterialTheme.colorScheme.onBackground
+            )
         }
         Spacer(Modifier.width(4.dp))
         Text(
             title,
             style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground
         )
     }
 }

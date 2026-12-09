@@ -2,6 +2,7 @@ package com.aiohub.psm.vpn.ui.theme
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -125,7 +126,10 @@ val GoldPale = GoldPalette.pale
 val PremiumBlack = Color(0xFF0A0A0A)
 val DarkBackground = Color(0xFF0C0C0F)
 val DarkSurface = Color(0xFF1C1C1E)
-val LightBackground = Color(0xFFF3EFE4)
+// Light background (v1.4.5): milky white — the old warm cream
+// (#FFF3EFE4 + gold gradient) read as a gold wash, so the light
+// theme is now plain milky white; gold stays an ACCENT only.
+val LightBackground = Color(0xFFFFFDF5)
 val LightSurface = Color(0xFFFFFFFF)
 val SuccessGreen = Color(0xFF2ECC71)
 val DangerRed = Color(0xFFE74C3C)
@@ -218,12 +222,20 @@ fun AioHubTheme(
     palette: AccentPalette = GoldPalette,
     content: @Composable () -> Unit
 ) {
+    val scheme = if (darkTheme) darkScheme(palette) else lightScheme(palette)
     androidx.compose.runtime.CompositionLocalProvider(
         LocalAccentPalette provides palette,
-        LocalDarkTheme provides darkTheme
+        LocalDarkTheme provides darkTheme,
+        // (v1.4.5) Material3 does NOT set LocalContentColor, so its
+        // default is BLACK — every Text/Icon without an explicit
+        // colour rendered black, invisible on the dark theme (the
+        // sub-screen headers, Home server name, data values...).
+        // Provide the theme's onBackground here so uncoloured text
+        // is readable in BOTH themes, app-wide.
+        LocalContentColor provides scheme.onBackground
     ) {
         MaterialTheme(
-            colorScheme = if (darkTheme) darkScheme(palette) else lightScheme(palette),
+            colorScheme = scheme,
             typography = Typography(),
             content = content
         )
@@ -242,7 +254,10 @@ fun GradientBackground(darkTheme: Boolean, content: @Composable () -> Unit) {
     val colors = if (darkTheme) {
         listOf(AccentGlow(), Color(0xFF121216), DarkBackground)
     } else {
-        listOf(Color(0xFFFDF3D3), Color(0xFFF6EFDC), Color(0xFFEFE8D2))
+        // (v1.4.5) milky white — the old cream/gold gradient
+        // (#FFFDF3D3 / #FFF6EFDC / #FFEFE8D2) washed the whole light
+        // theme gold. Only the faintest warm hint remains at top.
+        listOf(Color(0xFFFFF9EC), Color(0xFFFFFDF5), Color(0xFFFFFDF5))
     }
     Box(
         modifier = Modifier

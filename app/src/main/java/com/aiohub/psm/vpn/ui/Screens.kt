@@ -322,7 +322,7 @@ fun HomeScreen(
         Card(
             modifier = Modifier.fillMaxWidth().clickable { onNavigateToServers() }
                 .border(1.dp, Accent().copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
-            colors = CardDefaults.cardColors(containerColor = Accent().copy(alpha = 0.15f)),
+            colors = CardDefaults.cardColors(containerColor = Accent().copy(alpha = 0.15f), contentColor = MaterialTheme.colorScheme.onSurface),
             shape = RoundedCornerShape(16.dp)
         ) {
             Column(Modifier.padding(16.dp)) {
@@ -415,7 +415,7 @@ fun HomeScreen(
         Card(
             modifier = Modifier.fillMaxWidth()
                 .border(1.dp, Accent().copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
-            colors = CardDefaults.cardColors(containerColor = Accent().copy(alpha = 0.15f)),
+            colors = CardDefaults.cardColors(containerColor = Accent().copy(alpha = 0.15f), contentColor = MaterialTheme.colorScheme.onSurface),
             shape = RoundedCornerShape(16.dp)
         ) {
             Column(Modifier.padding(16.dp)) {
@@ -426,21 +426,45 @@ fun HomeScreen(
                     color = MaterialTheme.colorScheme.primary
                 )
                 Spacer(Modifier.height(6.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                // (v1.4.5) each column takes exactly half the card
+                // (weight) and down/up are on SEPARATE lines — the
+                // old unweighted Row let the two "↓ … · ↑ …" strings
+                // overflow into each other and render twice, jumbled.
+                Row(Modifier.fillMaxWidth()) {
+                    Column(
+                        Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                         Text(stringResource(R.string.usage_this_month), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
                         Text(
-                            "↓ ${formatBytes(usageHistory.monthDown)} · ↑ ${formatBytes(usageHistory.monthUp)}",
+                            "↓ ${formatBytes(usageHistory.monthDown)}",
                             fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.bodyMedium
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1
+                        )
+                        Text(
+                            "↑ ${formatBytes(usageHistory.monthUp)}",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1
                         )
                     }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                         Text(stringResource(R.string.today), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f))
                         Text(
-                            "↓ ${formatBytes(usageHistory.todayDown)} · ↑ ${formatBytes(usageHistory.todayUp)}",
+                            "↓ ${formatBytes(usageHistory.todayDown)}",
                             fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.bodyMedium
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1
+                        )
+                        Text(
+                            "↑ ${formatBytes(usageHistory.todayUp)}",
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1
                         )
                     }
                 }
@@ -487,7 +511,7 @@ fun HomeScreen(
             val usage = selectedSub.usage
             Card(
                 modifier = Modifier.fillMaxWidth().border(1.dp, Accent().copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
-                colors = CardDefaults.cardColors(containerColor = Accent().copy(alpha = 0.15f)),
+                colors = CardDefaults.cardColors(containerColor = Accent().copy(alpha = 0.15f), contentColor = MaterialTheme.colorScheme.onSurface),
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Column(Modifier.padding(16.dp)) {
@@ -582,7 +606,7 @@ fun HomeScreen(
         if (premium.isPremium) {
             Card(
                 modifier = Modifier.fillMaxWidth().border(1.dp, Accent().copy(alpha = 0.5f), RoundedCornerShape(16.dp)),
-                colors = CardDefaults.cardColors(containerColor = Accent().copy(alpha = 0.28f)),
+                colors = CardDefaults.cardColors(containerColor = Accent().copy(alpha = 0.28f), contentColor = MaterialTheme.colorScheme.onSurface),
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Column(Modifier.padding(16.dp)) {
@@ -671,6 +695,7 @@ private fun errorMessage(code: String): String = when (code) {
     "server_config" -> stringResource(R.string.server_config_error)
     "unsupported_protocol" -> stringResource(R.string.unsupported_protocol_error)
     "vpn_permission" -> stringResource(R.string.vpn_permission_error)
+    "vpn_in_use" -> stringResource(R.string.vpn_in_use_error)
     "free_limit" -> stringResource(R.string.free_time_used_up)
     else -> stringResource(R.string.error_network)
 }
@@ -1069,7 +1094,8 @@ fun ServersScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                             }
                         },
                         colors = CardDefaults.cardColors(
-                            containerColor = if (isSelected) Accent().copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface
+                            containerColor = if (isSelected) Accent().copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface
                         ),
                         shape = RoundedCornerShape(14.dp)
                     ) {
@@ -1243,7 +1269,8 @@ private fun CustomServerRow(
     Card(
         modifier = Modifier.fillMaxWidth().clickable { onClick() },
         colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) Accent().copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface
+            containerColor = if (isSelected) Accent().copy(alpha = 0.18f) else MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface
         ),
         shape = RoundedCornerShape(14.dp)
     ) {

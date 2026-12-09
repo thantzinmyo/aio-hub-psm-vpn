@@ -114,15 +114,42 @@ class AioVpnService : VpnService() {
                 // and is updated to "Connected" once the tunnel is up.
                 stopping = false
                 startForegroundConnecting(serverName)
-                startJob?.cancel()
+                val prevStart = startJob
                 startJob = scope.launch {
+                    // (v1.4.5) SERIALIZE tunnel starts. The old code
+                    // only did startJob?.cancel() — but startTunnel
+                    // has NO suspension points (parse, establish,
+                    // core startLoop and hev start are all blocking),
+                    // so a cancelled start kept running to completion
+                    // and TWO starts ran two TUNs + two cores fighting
+                    // over SOCKS 10808 — that is what killed the app
+                    // when Connect / Refresh was tapped while a
+                    // background connect (auto-connect on launch, or
+                    // the hidden bootstrap reload) was still starting.
+                    // Cancel the in-flight start AND join() it
+                    // (bounded: startTunnel never waits long), then
+                    // tear down whatever tunnel it left, then start.
+                    prevStart?.cancel()
+                    try { prevStart?.join() } catch (_: CancellationException) { }
+                    // (Internal teardown: must not touch startJob or
+                    // the stopping flag — this IS the new start.)
+                    stopTunnelInternal(graceful = true)
                     try {
                         startTunnel(link, serverName, dns, excluded)
                     } catch (e: CancellationException) {
                         // A stop arrived mid-connect — tear down whatever
                         // was already opened, then let the coroutine end.
-                        stopTunnel(graceful = true)
+                        stopTunnelInternal(graceful = true)
                         throw e
+                    } catch (t: Throwable) {
+                        // (v1.4.5) NOTHING on the start path may kill
+                        // the app: any unexpected failure (native
+                        // bridge, config, TUN, hev) surfaces as an
+                        // Error state and the tunnel is torn down.
+                        AppLog.e("VpnService", "startTunnel failed", t)
+                        VpnManager.setState(VpnManager.VpnState.Error("core_start"))
+                        stopTunnelInternal(graceful = true)
+                        stopSelf()
                     }
                 }
             }
@@ -189,12 +216,20 @@ class AioVpnService : VpnService() {
             builder.establish()
         } catch (e: Exception) {
             AppLog.e("VpnService", "establish failed", e)
-            VpnManager.setState(VpnManager.VpnState.Error("vpn_permission"))
+            // (v1.4.5) another VPN active is the common cause here —
+            // say so instead of the generic permission error.
+            val code = if (VpnManager.isAnotherVpnActive(this)) "vpn_in_use" else "vpn_permission"
+            VpnManager.setState(VpnManager.VpnState.Error(code))
             stopSelf()
             return
         }
         if (tun == null) {
-            VpnManager.setState(VpnManager.VpnState.Error("vpn_permission"))
+            // (v1.4.5) establish() returns null when the tunnel
+            // cannot be created — most often because another VPN is
+            // already up (Android allows only one). Tell the user
+            // that instead of the generic permission error.
+            val code = if (VpnManager.isAnotherVpnActive(this)) "vpn_in_use" else "vpn_permission"
+            VpnManager.setState(VpnManager.VpnState.Error(code))
             stopSelf()
             return
         }
@@ -343,6 +378,18 @@ class AioVpnService : VpnService() {
         stopping = true
         startJob?.cancel()
         startJob = null
+        stopTunnelInternal(graceful)
+    }
+
+    /**
+     * The actual teardown — flushes usage, stops hev, closes the
+     * TUN fd and the core. Does NOT touch startJob or the stopping
+     * flag: the new-start path calls this directly after joining
+     * the previous start (cancelling its own job there would abort
+     * the new start, and setting stopping would fail its own
+     * abortIfStopping checks). (v1.4.5)
+     */
+    private fun stopTunnelInternal(graceful: Boolean) {
         statsJob?.cancel()
         statsJob = null
         // Data usage (v1.2.0): persist the counters now, so the last

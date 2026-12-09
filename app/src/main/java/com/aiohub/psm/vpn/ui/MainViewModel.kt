@@ -484,7 +484,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val link = bootstrapStore.getLink() ?: return false
         val info = bootstrapStore.toServerInfo(link)
         bootstrapActiveServer = info
-        VpnManager.start(getApplication(), info, prefs, repository)
+        // (v1.4.5) start() is guarded internally; a failure here
+        // only means "no bootstrap tunnel" — the reload falls back
+        // to a direct fetch, it must never kill the app.
+        runCatching { VpnManager.start(getApplication(), info, prefs, repository) }
         if (waitForConnected(bootstrapConnectTimeoutMs)) return true
         VpnManager.stop(getApplication())
         bootstrapActiveServer = null
@@ -732,7 +735,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 waited += 200
             }
             delay(300) // let the old service fully die first
-            VpnManager.start(getApplication(), server, prefs, repository)
+            // (v1.4.5) start() is guarded internally; never let a
+            // failure here escape this coroutine.
+            runCatching { VpnManager.start(getApplication(), server, prefs, repository) }
         }
         return true
     }

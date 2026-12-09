@@ -73,6 +73,7 @@
     <string name="server_config_error">ဒီဆာဗာ config မမှန်ပါ။</string>
     <string name="unsupported_protocol_error">ဒီဆာဗာ အမျိုးအစားကို VPN core က မထောက်ပံ့ပါ။</string>
     <string name="vpn_permission_error">VPN ခွင့်ပြုချက် မရပါ။</string>
+    <string name="vpn_in_use_error">အခြား VPN တစ်ခု ချိတ်ထားပါတယ်။ အဲဒါကို အရင်ဖြုတ်ပြီးမှ ထပ်ကြိုးစားပါ။</string>
     <string name="speed_up">↑ တင်ခြင်း</string>
     <string name="speed_down">↓ ဒေါင်းခြင်း</string>
     <string name="ip_address">IP လိပ်စာ</string>
