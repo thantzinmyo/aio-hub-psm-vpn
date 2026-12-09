@@ -1,7 +1,8 @@
 {
-  "versionCode": 25,
-  "versionName": "1.3.7",
-  "apkUrl": "https://github.com/thantzinmyo/aio-hub-psm-vpn/releases/download/v1.3.7/aio-hub-psm-v1.3.7-arm64-release.apk",
-  "forceUpdate": true,
-  "notes": ["Settings နဲ့ Servers စာတွေ ရွှေရောင်ဖြစ်သွားပြီ — မြင်ရခက်တဲ့ အမဲစာတွေ ပျောက်ပြီ", "Home က Server ကဒ်နဲ့ Data Usage ကဒ်ကို Gold/Black ကဒ်နဲ့ လှအောင်ပြင်ထားတယ်"]
+  "versionCode": 29,
+  "versionName": "1.4.3",
+  "apkUrl": "https://github.com/thantzinmyo/aio-hub-psm-vpn/releases/download/v1.4.3/aio-hub-psm-v1.4.3-release.apk",
+  "sha256": "a442e10867634e0be4c1ff9fdf9072a6d60f5f6ccf097d5e57f521c0c6b21d63",
+  "forceUpdate": false,
+  "notes": ["Server စာမျက်နှာမှာ category tab တွေ ပါလာပြီ — All / Free / Premium / ATOM / Starlink / All Sim", "Universal APK — အခု ~60 MB ပဲ ရှိတော့တယ်", "sing-box core — protocol ၇ မျိုးလုံး ရတယ်"]
 }
