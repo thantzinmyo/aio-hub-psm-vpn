@@ -1,16 +1,14 @@
 {
-  "versionCode": 32,
-  "versionName": "1.4.6",
-  "apkUrl": "https://github.com/thantzinmyo/aio-hub-psm-vpn/releases/download/v1.4.6/aio-hub-psm-v1.4.6-release.apk",
-  "sha256": "bb282b86442e19a537e410d85c95b600836b1d69572a2057bc40ce18ff051d44",
+  "versionCode": 33,
+  "versionName": "1.4.7",
+  "apkUrl": "https://github.com/thantzinmyo/aio-hub-psm-vpn/releases/download/v1.4.7/aio-hub-psm-v1.4.7-release.apk",
+  "sha256": "6576a10b331218c94b83431e8afd5c68adb1a455a9356db604e9ebee911ddb2b",
   "forceUpdate": false,
   "notes": [
-    "Hidden bootstrap tunnel ကျန်နေတာ ပြင်ထားတယ် — ၁၀ စက္ကန့်အတွင်း အလိုအလျောက် ဖြုတ်ချပေးတယ်",
-    "Background bootstrap က Server Refresh နဲ့ sub-link ထည့်/refresh မှသာ ချိတ်တယ်",
-    "Connect နှိပ်ရင် bootstrap tunnel ကို အရင်ဖြုတ်ပြီး ရွေးထားတဲ့ server ကို ချိတ်တယ်",
-    "Connect/Refresh နှိပ်လို့ app ပိတ်ထွက်တာ ပြင်ထားတယ်",
-    "About screen အသစ် — logo၊ app နာမည်၊ version ပါဝင်တယ်",
-    "Dark mode sub-screen ခေါင်းစဉ်တွေ မြင်ရပြီ၊ Light theme နို့နစ် အဖြူရောင် ဖြစ်သွားပြီ",
-    "Data Usage ကတ် This month/Today ထပ်နေတာ ပြင်ထားတယ်"
+    "Background Auto Connect ကို လုံးဝ ဖြုတ်လိုက်ပြီ — hidden bootstrap tunnel မရှိတော့ပါ",
+    "Light Mode နို့နစ် အဖြူရောင် အစစ် ဖြစ်သွားပြီ",
+    "ATOM / Starlink / All Sim tab တွေ ဖြုတ်လိုက်ပြီ",
+    "Settings ထဲက \"Privacy & Apps\" ကို \"Split Tunnel\" လို့ နာမည် ပြောင်းလိုက်ပြီ",
+    "About screen အသစ် — AIO HUB PSM လုပ်ငန်းနဲ့ \"၂၀၂၀ ကတည်းက\" ပါဝင်တယ်"
   ]
 }
