@@ -862,14 +862,16 @@ fun ServersScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                             Icon(Icons.Filled.Speed, contentDescription = stringResource(R.string.test_ping), tint = AccentText())
                         }
                     }
-                    IconButton(onClick = { viewModel.refreshServers(useBootstrap = true) }) {
+                    IconButton(onClick = { viewModel.refreshServers() }) {
                         Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.refresh))
                     }
                 }
             }
             item {
-                // Category tabs (v1.4.2): All / Free / Premium / ATOM /
-                // Starlink / All Sim. One horizontal scroll row, gold
+                // Category tabs (v1.4.2, trimmed v1.4.7): All / Free /
+                // Premium. The ATOM / Starlink / All Sim tabs were
+                // removed in v1.4.7 — those servers left the feed, so
+                // the tabs showed 0. One horizontal scroll row, gold
                 // pill when selected. The filter applies to every
                 // server row below — feed servers AND custom keys /
                 // subscription servers — after the search filter and
@@ -1055,7 +1057,7 @@ fun ServersScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.error_network))
                         Spacer(Modifier.height(8.dp))
-                        GoldButton(stringResource(R.string.retry), onClick = { viewModel.refreshServers(useBootstrap = true) })
+                        GoldButton(stringResource(R.string.retry), onClick = { viewModel.refreshServers() })
                     }
                 }
             } else if (sorted.isEmpty()) {

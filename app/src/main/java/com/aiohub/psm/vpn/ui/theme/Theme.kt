@@ -30,13 +30,13 @@ import androidx.compose.ui.graphics.Color
 //     thingyan 10.77
 //   textDark vs dark bg/surface: gold 8.99, red 8.75, blue 11.16,
 //     jade 12.81, thingyan 12.61
-//   textLight vs cream/white: gold 4.93/6.04, red 4.79/5.87,
-//     blue 4.69/5.75, jade 6.75/8.27, thingyan 6.00/7.35
+//   textLight vs white: gold 6.04, red 5.87,
+//     blue 5.75, jade 8.27, thingyan 7.35
 // Semantic text colours are independent of the accent:
-//   SuccessText light #157347 (4.80/5.87), dark #2ECC71 (9.29)
-//   DangerText  light #A93226 (5.41/6.62), dark #E74C3C (5.11)
+//   SuccessText light #157347 (5.87), dark #2ECC71 (9.29)
+//   DangerText  light #A93226 (6.62), dark #E74C3C (5.11)
 // (The plain SuccessGreen #2ECC71 / DangerRed #E74C3C as text FAIL
-// in the light theme: 1.72 and 3.12 on cream.)
+// in the light theme: 1.72 and 3.12 on white.)
 data class AccentPalette(
     val id: String,
     val accent: Color,
@@ -126,10 +126,14 @@ val GoldPale = GoldPalette.pale
 val PremiumBlack = Color(0xFF0A0A0A)
 val DarkBackground = Color(0xFF0C0C0F)
 val DarkSurface = Color(0xFF1C1C1E)
-// Light background (v1.4.5): milky white — the old warm cream
-// (#FFF3EFE4 + gold gradient) read as a gold wash, so the light
-// theme is now plain milky white; gold stays an ACCENT only.
-val LightBackground = Color(0xFFFFFDF5)
+// Light background (v1.4.7): TRUE milky white — pure white, no
+// gold/cream tint anywhere in the background or the light gradient.
+// (v1.4.5's #FFFFFDF5 still read warm/ivory on his phone, so the
+// background and every gradient stop are now white.) Gold stays an
+// ACCENT only. Black/dark text on white keeps full contrast; the
+// 5 theme colours x Light audit above was re-checked against pure
+// white (all textLight values still ≥ 4.5:1).
+val LightBackground = Color(0xFFFFFFFF)
 val LightSurface = Color(0xFFFFFFFF)
 val SuccessGreen = Color(0xFF2ECC71)
 val DangerRed = Color(0xFFE74C3C)
@@ -244,7 +248,7 @@ fun AioHubTheme(
 
 /**
  * The design's screen background: a radial accent glow at the top fading
- * to rich black (dark) / warm cream (light). Wrap every screen in this
+ * to rich black (dark) / pure white (light). Wrap every screen in this
  * so the app no longer looks flat. Since v1.2.0 it also carries the
  * animated network (NetworkCanvas) behind the content — the
  * constellation effect the user asked for, in the theme colour.
@@ -254,10 +258,10 @@ fun GradientBackground(darkTheme: Boolean, content: @Composable () -> Unit) {
     val colors = if (darkTheme) {
         listOf(AccentGlow(), Color(0xFF121216), DarkBackground)
     } else {
-        // (v1.4.5) milky white — the old cream/gold gradient
-        // (#FFFDF3D3 / #FFF6EFDC / #FFEFE8D2) washed the whole light
-        // theme gold. Only the faintest warm hint remains at top.
-        listOf(Color(0xFFFFF9EC), Color(0xFFFFFDF5), Color(0xFFFFFDF5))
+        // (v1.4.7) true milky white — pure white at every stop, no
+        // warm/cream hint anywhere (the v1.4.5 #FFFFF9EC top stop
+        // still read as a gold tint on his phone).
+        listOf(Color(0xFFFFFFFF), Color(0xFFFFFFFF), Color(0xFFFFFFFF))
     }
     Box(
         modifier = Modifier

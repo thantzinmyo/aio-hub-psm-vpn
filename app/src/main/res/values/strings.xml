@@ -60,6 +60,8 @@
     <string name="admin">Telegram Admin</string>
     <string name="about">About AIO HUB PSM</string>
     <string name="about_text">AIO HUB PSM — Premium Service Myanmar. VPN, Streaming, Software, Subscription and Support, all in one place.</string>
+    <string name="about_since_2020">Since 2020</string>
+    <string name="about_description">Premium VPN service, app sharing, web services and subscriptions — trusted by customers since 2020.</string>
     <string name="exit_title">Exit app?</string>
     <string name="exit_message">Do you want to exit AIO HUB PSM?</string>
     <string name="exit_keep_vpn">The VPN will keep running in the background.</string>
@@ -86,9 +88,6 @@
     <string name="tab_all">All</string>
     <string name="tab_free">Free</string>
     <string name="tab_premium">Premium</string>
-    <string name="tab_atom">ATOM</string>
-    <string name="tab_starlink">Starlink</string>
-    <string name="tab_allsim">All Sim</string>
     <string name="tap_to_select">Tap to choose a server</string>
     <string name="premium_locked">This is a premium server. Buy a redeem code from the Admin to unlock it.</string>
     <string name="empty_code">Please enter a code.</string>
@@ -181,7 +180,7 @@
     <string name="perm_install_msg">To install app updates directly, allow “Install unknown apps” for AIO HUB PSM in Settings. You can also allow it later — the updater will ask again when an update is ready.</string>
     <string name="settings_section_appearance">Appearance</string>
     <string name="settings_section_connection">Connection</string>
-    <string name="settings_section_privacy">Privacy &amp; Apps</string>
+    <string name="settings_section_privacy">Split Tunnel</string>
     <string name="settings_section_about">About</string>
     <string name="usage_this_month">This month</string>
     <string name="usage_last_7_days">Last 7 days</string>

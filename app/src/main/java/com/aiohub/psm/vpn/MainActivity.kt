@@ -18,7 +18,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.lifecycle.viewModelScope
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -453,27 +452,23 @@ class MainActivity : ComponentActivity() {
         // once the day's 2 hours is used up (the Redeem dialog is
         // shown by the ViewModel) — before any permission prompt.
         if (!viewModel.canConnect(server)) return
-        // (v1.4.6) If the hidden bootstrap tunnel is up, stop it
-        // FIRST and wait until it is down, then connect the user's
-        // chosen server — the two must never fight over the single
-        // TUN (that is what killed v1.4.4 on Connect).
-        viewModel.viewModelScope.launch {
-            viewModel.stopBootstrapBeforeUserConnect()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-            ) {
-                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-            val prep = VpnManager.prepareIntent(this@MainActivity)
-            if (prep != null) {
-                pendingServer = server
-                vpnPermissionLauncher.launch(prep)
-            } else {
-                // (v1.4.5) never let a start failure escape to the UI
-                // thread — VpnManager.start is already guarded, this is
-                // belt and braces.
-                runCatching { VpnManager.start(this@MainActivity, server, viewModel.prefs, viewModel.repository) }
-            }
+        // (v1.4.7) Plain user connect: the hidden bootstrap tunnel
+        // is removed entirely, so there is no bootstrap to stop
+        // first — this is the ONLY tunnel the app can start.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val prep = VpnManager.prepareIntent(this@MainActivity)
+        if (prep != null) {
+            pendingServer = server
+            vpnPermissionLauncher.launch(prep)
+        } else {
+            // (v1.4.5) never let a start failure escape to the UI
+            // thread — VpnManager.start is already guarded, this is
+            // belt and braces.
+            runCatching { VpnManager.start(this@MainActivity, server, viewModel.prefs, viewModel.repository) }
         }
     }
 

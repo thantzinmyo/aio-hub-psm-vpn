@@ -124,8 +124,8 @@ class AioVpnService : VpnService() {
                     // and TWO starts ran two TUNs + two cores fighting
                     // over SOCKS 10808 — that is what killed the app
                     // when Connect / Refresh was tapped while a
-                    // background connect (auto-connect on launch, or
-                    // the hidden bootstrap reload) was still starting.
+                    // background connect (auto-connect on launch)
+                    // was still starting.
                     // Cancel the in-flight start AND join() it
                     // (bounded: startTunnel never waits long), then
                     // tear down whatever tunnel it left, then start.
@@ -396,9 +396,7 @@ class AioVpnService : VpnService() {
             // full teardown the moment the blocking call returns.
             // Closing the fd underneath a starting tunnel kills the
             // process natively — that is what made the app exit when
-            // a bootstrap reload released (stop) while its connect
-            // was still starting, or when Disconnect was tapped
-            // mid-connect. Only flush usage now; the state flips to
+            // Disconnect was tapped mid-connect. Only flush usage now; the state flips to
             // Disconnected when the teardown runs.
             statsJob?.cancel()
             statsJob = null

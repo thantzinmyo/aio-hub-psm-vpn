@@ -8,7 +8,7 @@ import android.content.SharedPreferences
  *
  * Used as the FAIL-CLOSED fallback when EncryptedSharedPreferences
  * cannot be created (broken or locked device Keystore): secrets
- * (server links, custom keys, the bootstrap link) must never
+ * (server links, custom keys) must never
  * downgrade to plaintext prefs files. Data held here is lost when
  * the process dies; callers re-fetch it from the Backend on the
  * next launch. Only an identifier (the device ID) is allowed a

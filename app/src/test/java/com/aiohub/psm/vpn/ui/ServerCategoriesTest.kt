@@ -6,15 +6,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Category matcher tests (v1.4.2) — JVM unit tests, no Android runtime.
+ * Category matcher tests (v1.4.2, trimmed v1.4.7) — JVM unit tests,
+ * no Android runtime.
  *
  * Fixture: the live Backend server list fetched 2026-12-09 from
- * GET /v1/servers — NAMES + free/locked flags ONLY. No server link
- * appears in this file, in any log, or in any test output: links
- * are never needed to test a name/flag matcher, and must never be
- * stored. If the Backend renames servers or adds/removes some, the
- * counts below change with it — update the fixture from a fresh
- * fetch instead of forcing the old numbers.
+ * GET /v1/servers AFTER the KP servers were removed (Atom 5 +
+ * Starlink 2 + All Sim 7 gone) — NAMES + free/locked flags ONLY.
+ * No server link appears in this file, in any log, or in any test
+ * output: links are never needed to test a name/flag matcher, and
+ * must never be stored. If the Backend renames servers or
+ * adds/removes some, the counts below change with it — update the
+ * fixture from a fresh fetch instead of forcing the old numbers.
+ * The ATOM / Starlink / All Sim matcher tests were removed in
+ * v1.4.7 with those tabs.
  */
 class ServerCategoriesTest {
 
@@ -38,90 +42,42 @@ class ServerCategoriesTest {
         s("AIO HUB PSM — VIP1-🇸🇬-AIO_HUB_PSM", false, true),
         s("AIO HUB PSM — VIP2-🇸🇬", false, true),
         s("AIO HUB PSM — VIP-3 🇸🇬", false, true),
-        s("AIO HUB PSM — VIP-4 🇸🇬", false, true),
-        s("AIO HUB PSM — Starlink-Ruijie Old Server 1", true, false),
-        s("AIO HUB PSM — All Sim All Wifi Server 1", false, true),
-        s("AIO HUB PSM — Atom 500mb Server 1", true, false),
-        s("AIO HUB PSM — Atom 500mb Server 2", true, false),
-        s("AIO HUB PSM — Starlink-Tplink 1 Server 1", true, false),
-        s("AIO HUB PSM — All Sim All Wifi Server 2", false, true),
-        s("AIO HUB PSM — All Sim All Wifi Server 3", false, true),
-        s("AIO HUB PSM — All Sim All Wifi Server 4", false, true),
-        s("AIO HUB PSM — All Sim All Wifi Server 5", false, true),
-        s("AIO HUB PSM — All Sim All Wifi Server 6", false, true),
-        s("AIO HUB PSM — Atom 500mb Server 3", true, false),
-        s("AIO HUB PSM — Atom 500mb Server 4", true, false),
-        s("AIO HUB PSM — Atom 500mb Server 5", true, false),
-        s("AIO HUB PSM — All Sim All Wifi Server 7", false, true)
+        s("AIO HUB PSM — VIP-4 🇸🇬", false, true)
     )
 
     private fun count(category: ServerCategory) =
         feed.filterByCategory(category).size
 
     @Test fun allShowsEverything() {
-        assertEquals(29, count(ServerCategory.ALL))
+        assertEquals(15, count(ServerCategory.ALL))
     }
 
     @Test fun freeShowsOnlyFreeServers() {
-        assertEquals(10, count(ServerCategory.FREE))
+        assertEquals(3, count(ServerCategory.FREE))
         assertTrue(feed.filterByCategory(ServerCategory.FREE).all { it.free })
     }
 
     @Test fun premiumShowsLockedAndNonFreeServers() {
-        assertEquals(19, count(ServerCategory.PREMIUM))
+        assertEquals(12, count(ServerCategory.PREMIUM))
         assertTrue(
             feed.filterByCategory(ServerCategory.PREMIUM)
                 .all { !it.free || it.locked }
         )
     }
 
-    @Test fun atomMatchesCleanedName() {
-        assertEquals(5, count(ServerCategory.ATOM))
-        assertTrue(
-            feed.filterByCategory(ServerCategory.ATOM)
-                .all { cleanServerName(it.name).contains("atom", ignoreCase = true) }
-        )
-    }
-
-    @Test fun starlinkMatchesCleanedName() {
-        assertEquals(2, count(ServerCategory.STARLINK))
-    }
-
-    @Test fun allSimMatchesCleanedName() {
-        assertEquals(7, count(ServerCategory.ALL_SIM))
-    }
-
-    @Test fun tabsOverlapByDesign() {
-        // An Atom server is in both Free and ATOM; a locked All Sim
-        // server is in both Premium and All Sim.
-        val atom = s("AIO HUB PSM — Atom 500mb Server 1", true, false)
-        assertTrue(ServerCategory.FREE.matches(atom))
-        assertTrue(ServerCategory.ATOM.matches(atom))
-        val allSim = s("AIO HUB PSM — All Sim All Wifi Server 1", false, true)
-        assertTrue(ServerCategory.PREMIUM.matches(allSim))
-        assertTrue(ServerCategory.ALL_SIM.matches(allSim))
-    }
-
     @Test fun cleanedNameDropsBrandBeforeMatching() {
         assertEquals(
-            "Atom 500mb Server 1",
-            cleanServerName("AIO HUB PSM — Atom 500mb Server 1")
+            "SG 1 Shadowsocks",
+            cleanServerName("AIO HUB PSM — SG 1 Shadowsocks")
         )
         assertEquals(
-            "Starlink-Ruijie Old Server 1",
-            cleanServerName("AIO HUB PSM — Starlink-Ruijie Old Server 1")
+            "US VMess Tempo",
+            cleanServerName("AIO HUB PSM — US VMess Tempo")
         )
         assertEquals(
-            "All Sim All Wifi Server 1",
-            cleanServerName("AIO HUB PSM — All Sim All Wifi Server 1")
+            "Singapore SS Tempo",
+            cleanServerName("AIO HUB PSM — Singapore SS Tempo **")
         )
-    }
-
-    @Test fun nameMatchingIsCaseInsensitive() {
-        val mixed = s("aToM 500mb Server 9", true, false)
-        assertTrue(ServerCategory.ATOM.matches(mixed))
-        val upper = s("STARLINK Test", true, false)
-        assertTrue(ServerCategory.STARLINK.matches(upper))
     }
 
     @Test fun premiumIncludesLockedEvenWhenFree() {

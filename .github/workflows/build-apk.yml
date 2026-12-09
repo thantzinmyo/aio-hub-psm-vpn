@@ -169,14 +169,14 @@ jobs:
           PY
           "$ANDROID_HOME/build-tools/34.0.0/zipalign" -f -p 4 \
             app/build/outputs/apk/release/app-release-unsigned-packed.apk \
-            app/build/outputs/apk/release/aio-hub-psm-v1.4.4-release-unsigned.apk
+            app/build/outputs/apk/release/aio-hub-psm-v1.4.7-release-unsigned.apk
           "$ANDROID_HOME/build-tools/34.0.0/aapt2" dump badging \
-            app/build/outputs/apk/release/aio-hub-psm-v1.4.4-release-unsigned.apk | head -3
-          ls -lh app/build/outputs/apk/release/aio-hub-psm-v1.4.4-release-unsigned.apk
+            app/build/outputs/apk/release/aio-hub-psm-v1.4.7-release-unsigned.apk | head -3
+          ls -lh app/build/outputs/apk/release/aio-hub-psm-v1.4.7-release-unsigned.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: aio-hub-psm-v1.4.4-release-unsigned
-          path: app/build/outputs/apk/release/aio-hub-psm-v1.4.4-release-unsigned.apk
+          name: aio-hub-psm-v1.4.7-release-unsigned
+          path: app/build/outputs/apk/release/aio-hub-psm-v1.4.7-release-unsigned.apk
           if-no-files-found: error

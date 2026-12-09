@@ -60,6 +60,8 @@
     <string name="admin">Telegram Admin</string>
     <string name="about">AIO HUB PSM အကြောင်း</string>
     <string name="about_text">AIO HUB PSM — Premium Service Myanmar။ VPN၊ Streaming၊ Software၊ Subscription နဲ့ Support အားလုံး တစ်နေရာတည်းမှာ။</string>
+    <string name="about_since_2020">၂၀၂၀ ကတည်းက</string>
+    <string name="about_description">Premium VPN ဝန်ဆောင်မှု၊ App မျှဝေခြင်း၊ Web ဝန်ဆောင်မှုများနှင့် Subscription များ — ၂၀၂၀ ကတည်းက ယုံကြည်စိတ်ချစွာ ရောင်းချပေးနေပါသည်။</string>
     <string name="exit_title">App ကနေ ထွက်မလား?</string>
     <string name="exit_message">AIO HUB PSM ကနေ ထွက်ချင်ပါသလား?</string>
     <string name="exit_keep_vpn">VPN က နောက်ကွယ်မှာ ဆက်ချိတ်ထားပါမယ်။</string>
@@ -86,9 +88,6 @@
     <string name="tab_all">အားလုံး</string>
     <string name="tab_free">အခမဲ့</string>
     <string name="tab_premium">Premium</string>
-    <string name="tab_atom">ATOM</string>
-    <string name="tab_starlink">Starlink</string>
-    <string name="tab_allsim">All Sim</string>
     <string name="tap_to_select">ဆာဗာ ရွေးရန် နှိပ်ပါ</string>
     <string name="premium_locked">ဒါက Premium ဆာဗာပါ။ Admin ဆီက Code ဝယ်ပြီး ဖွင့်ပါ။</string>
     <string name="empty_code">Code ထည့်ပေးပါ။</string>
@@ -181,7 +180,7 @@
     <string name="perm_install_msg">App Update တွေ တိုက်ရိုက် install လုပ်နိုင်ဖို့ Settings မှာ AIO HUB PSM အတွက် “Install unknown apps” ကို ခွင့်ပြုပေးပါ။ နောက်မှ ခွင့်ပြုလို့လည်း ရပါတယ် — Update ရတဲ့အခါ ထပ်မေးပါမယ်။</string>
     <string name="settings_section_appearance">အပြင်အဆင်</string>
     <string name="settings_section_connection">ချိတ်ဆက်မှု</string>
-    <string name="settings_section_privacy">ကိုယ်ရေးကိုယ်တာနှင့် Apps</string>
+    <string name="settings_section_privacy">Split Tunnel</string>
     <string name="settings_section_about">အကြောင်း</string>
     <string name="usage_this_month">ဒီလ</string>
     <string name="usage_last_7_days">နောက်ဆုံး ၇ ရက်</string>

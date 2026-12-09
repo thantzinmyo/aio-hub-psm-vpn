@@ -416,7 +416,7 @@ private fun SettingsMenuRow(
  *
  * Row icons (hue offset from the theme colour — verified contrast
  * ≥ 3.5 in both themes): Appearance 0 (Palette), Connection 55
- * (Wifi), Privacy & Apps 110 (Shield), About 200 (Info),
+ * (Wifi), Split Tunnel 110 (Shield), About 200 (Info),
  * Contact 290 (Contacts).
  */
 @Composable
@@ -590,7 +590,7 @@ fun ConnectionSettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     }
 }
 
-/** Privacy & Apps sub-screen: split tunnel + app picker. */
+/** Split Tunnel sub-screen: split tunnel + app picker. */
 @Composable
 fun PrivacySettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     val prefs = viewModel.prefs
@@ -640,7 +640,10 @@ fun PrivacySettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
  * (v1.4.6) A proper About screen — logo, app name, version, package —
  * instead of just a Refresh button and a version line: in v1.4.4 the
  * screen looked almost empty (and its title was invisible in the dark
- * theme), so tapping About seemed to open nothing. */
+ * theme), so tapping About seemed to open nothing.
+ * (v1.4.7) Content added — what AIO HUB PSM does (premium VPN,
+ * app sharing, web, subscriptions) + "Since 2020": the shop has
+ * been selling subscriptions since 2020. */
 @Composable
 fun AboutSettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     Column(
@@ -673,6 +676,14 @@ fun AboutSettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f)
             )
+            Spacer(Modifier.height(8.dp))
+            // (v1.4.7) The shop has sold subscriptions since 2020.
+            Text(
+                stringResource(R.string.about_since_2020),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                color = AccentText()
+            )
             Spacer(Modifier.height(16.dp))
             Text(
                 "${stringResource(R.string.version)} ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
@@ -684,11 +695,20 @@ fun AboutSettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
             )
+            Spacer(Modifier.height(16.dp))
+            // (v1.4.7) What AIO HUB PSM does — premium VPN service,
+            // app sharing, web services and subscriptions.
+            Text(
+                stringResource(R.string.about_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f),
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+            )
         }
         Spacer(Modifier.height(24.dp))
         GoldButton(stringResource(R.string.refresh), onClick = {
             viewModel.refreshStatus()
-            viewModel.refreshServers(useBootstrap = true)
+            viewModel.refreshServers()
         })
     }
 }
