@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -64,9 +65,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -632,24 +636,60 @@ fun PrivacySettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     }
 }
 
-/** About sub-screen: refresh + version. */
+/** About sub-screen: app identity + version + refresh.
+ * (v1.4.6) A proper About screen — logo, app name, version, package —
+ * instead of just a Refresh button and a version line: in v1.4.4 the
+ * screen looked almost empty (and its title was invisible in the dark
+ * theme), so tapping About seemed to open nothing. */
 @Composable
 fun AboutSettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     Column(
         Modifier.fillMaxSize().padding(20.dp).verticalScroll(rememberScrollState())
     ) {
         SubScreenHeader(stringResource(R.string.settings_section_about), onBack)
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(24.dp))
+        Column(
+            Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Image(
+                painter = painterResource(R.drawable.logo_aiohub),
+                contentDescription = null,
+                modifier = Modifier
+                    .size(84.dp)
+                    .clip(CircleShape)
+                    .border(2.dp, Accent(), CircleShape),
+                contentScale = ContentScale.Crop
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                stringResource(R.string.app_name),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                stringResource(R.string.brand_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f)
+            )
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "${stringResource(R.string.version)} ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
+            )
+            Text(
+                BuildConfig.APPLICATION_ID,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+            )
+        }
+        Spacer(Modifier.height(24.dp))
         GoldButton(stringResource(R.string.refresh), onClick = {
             viewModel.refreshStatus()
-            viewModel.refreshServers()
+            viewModel.refreshServers(useBootstrap = true)
         })
-        Spacer(Modifier.height(16.dp))
-        Text(
-            "${stringResource(R.string.version)} ${BuildConfig.VERSION_NAME}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.75f)
-        )
     }
 }
 

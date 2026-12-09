@@ -20,6 +20,7 @@ import com.aiohub.psm.vpn.util.AppLog
 import com.aiohub.psm.vpn.vpn.PingTester
 import com.aiohub.psm.vpn.vpn.ServerLinkParser
 import com.aiohub.psm.vpn.vpn.VpnManager
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -133,6 +134,66 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     /** How long to wait for the bootstrap tunnel to come up before fetching directly. */
     private val bootstrapConnectTimeoutMs = 15_000L
+
+    /**
+     * Hard lifetime cap for the bootstrap tunnel (v1.4.6, Alexander):
+     * at most 10 seconds from connect, then it is force-stopped even
+     * if the reload is still running or the release bookkeeping
+     * failed. A stranded bootstrap tunnel (the 23-minute linger) must
+     * become impossible. The reload fetch itself is unaffected — the
+     * app's own network bypasses the VPN, so the fetch goes direct.
+     */
+    private val bootstrapMaxLifetimeMs = 10_000L
+    private var bootstrapWatchdogJob: Job? = null
+
+    /** Arm the 10s watchdog after a bootstrap connect succeeds. */
+    private fun armBootstrapWatchdog() {
+        bootstrapWatchdogJob?.cancel()
+        bootstrapWatchdogJob = viewModelScope.launch {
+            delay(bootstrapMaxLifetimeMs)
+            // Backstop: stop the bootstrap even if the reload-user
+            // count leaked or the release never ran. Never touch a
+            // real user connection — only stop when still on the
+            // bootstrap tunnel.
+            bootstrapReloadMutex.withLock {
+                bootstrapReloadUsers = 0
+                if (isOnBootstrap()) {
+                    VpnManager.stop(getApplication())
+                }
+                bootstrapActiveServer = null
+            }
+        }
+    }
+
+    /** Cancel the watchdog (the tunnel was stopped normally). */
+    private fun disarmBootstrapWatchdog() {
+        bootstrapWatchdogJob?.cancel()
+        bootstrapWatchdogJob = null
+    }
+
+    /**
+     * Stop the hidden bootstrap tunnel (if it is the active one) and
+     * wait until it is down (up to 5s) — called before a user Connect
+     * (v1.4.6, Alexander): the user's chosen server must take over
+     * the single TUN, never fight the bootstrap for it. No-op when
+     * the active tunnel is the user's own (or none). If the tunnel
+     * is still up after the wait, the caller still proceeds — the
+     * start guard then refuses with a clear message instead of
+     * crashing, and the 10s watchdog kills the bootstrap shortly.
+     */
+    suspend fun stopBootstrapBeforeUserConnect() {
+        if (!isOnBootstrap()) return
+        VpnManager.stop(getApplication())
+        bootstrapActiveServer = null
+        disarmBootstrapWatchdog()
+        var waited = 0
+        while ((VpnManager.state.value is VpnManager.VpnState.Connected ||
+            VpnManager.state.value is VpnManager.VpnState.Connecting) && waited < 5000) {
+            delay(200)
+            waited += 200
+        }
+        delay(300)
+    }
 
     private val _customServers = MutableStateFlow<List<CustomServer>>(emptyList())
     val customServers: StateFlow<List<CustomServer>> = _customServers.asStateFlow()
@@ -481,16 +542,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private suspend fun connectBootstrap(): Boolean {
         if (isVpnActive()) return true
         if (!vpnPermissionGranted()) return false
-        val link = bootstrapStore.getLink() ?: return false
+        // (v1.4.5) An unreadable stored link (e.g. a broken
+        // Keystore) must only mean "no bootstrap" — never a crash
+        // from this background path.
+        val link = runCatching { bootstrapStore.getLink() }.getOrNull() ?: return false
         val info = bootstrapStore.toServerInfo(link)
         bootstrapActiveServer = info
         // (v1.4.5) start() is guarded internally; a failure here
         // only means "no bootstrap tunnel" — the reload falls back
         // to a direct fetch, it must never kill the app.
         runCatching { VpnManager.start(getApplication(), info, prefs, repository) }
-        if (waitForConnected(bootstrapConnectTimeoutMs)) return true
+        if (waitForConnected(bootstrapConnectTimeoutMs)) {
+            // (v1.4.6) 10-second lifetime cap — see armBootstrapWatchdog.
+            armBootstrapWatchdog()
+            return true
+        }
         VpnManager.stop(getApplication())
         bootstrapActiveServer = null
+        disarmBootstrapWatchdog()
         return false
     }
 
@@ -562,6 +631,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     state is VpnManager.VpnState.Connecting) {
                     VpnManager.stop(getApplication())
                     bootstrapActiveServer = null
+                    disarmBootstrapWatchdog()
                 }
             }
         }
@@ -888,23 +958,33 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun refreshServers() {
+    /**
+     * Reload the server list from the Backend.
+     * [useBootstrap] — ONLY a manual Server Refresh tap (Servers
+     * refresh icon / retry / About Refresh) may use the hidden
+     * bootstrap tunnel (v1.4.6, Alexander: max 10s, then it
+     * auto-disconnects). App launch, redeem-triggered and any other
+     * refresh fetch directly — the bootstrap must never connect at
+     * any other time.
+     */
+    fun refreshServers(useBootstrap: Boolean = false) {
         viewModelScope.launch {
             _serversLoading.value = true
             _serversError.value = ""
             try {
-                // (v1.4.4) bootstrap-only: bring up the hidden
-                // bootstrap tunnel first when the VPN is down, so
-                // this reload runs over it (see addSubscription).
-                // The tunnel is torn down in the finally below.
-                acquireBootstrapForReload()
+                // (v1.4.6) bootstrap-only on a manual refresh tap (see
+                // the function doc); every other refresh fetches
+                // directly, as before.
+                if (useBootstrap) acquireBootstrapForReload()
                 repository.refresh(deviceId)
                     .onSuccess { list ->
                         _servers.value = list
                         _premium.value = _premium.value.copy(isPremium = repository.isPremium)
                         // Keep the hidden bootstrap link fresh from the
                         // same Backend list (see BootstrapServerStore).
-                        bootstrapStore.syncFromServers(list)
+                        // (v1.4.5) Never let a storage failure in the
+                        // bootstrap self-heal kill the reload coroutine.
+                        runCatching { bootstrapStore.syncFromServers(list) }
                         if (_selectedServerName.value.isBlank()) {
                             repository.freeServer()?.let { selectServer(it.name) }
                         }
@@ -917,7 +997,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 // (v1.4.4) the reload is over — success, empty
                 // result, failure or cancellation. Release the
                 // bootstrap tunnel (see addSubscription's finally).
-                withContext(NonCancellable) { releaseBootstrapForReload() }
+                // Only when this refresh actually acquired it: a
+                // direct refresh must never steal another reload's
+                // count.
+                if (useBootstrap) withContext(NonCancellable) { releaseBootstrapForReload() }
                 _serversLoading.value = false
             }
         }

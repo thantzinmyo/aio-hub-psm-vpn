@@ -862,7 +862,7 @@ fun ServersScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                             Icon(Icons.Filled.Speed, contentDescription = stringResource(R.string.test_ping), tint = AccentText())
                         }
                     }
-                    IconButton(onClick = { viewModel.refreshServers() }) {
+                    IconButton(onClick = { viewModel.refreshServers(useBootstrap = true) }) {
                         Icon(Icons.Filled.Refresh, contentDescription = stringResource(R.string.refresh))
                     }
                 }
@@ -1055,7 +1055,7 @@ fun ServersScreen(viewModel: MainViewModel, onBack: () -> Unit) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.error_network))
                         Spacer(Modifier.height(8.dp))
-                        GoldButton(stringResource(R.string.retry), onClick = { viewModel.refreshServers() })
+                        GoldButton(stringResource(R.string.retry), onClick = { viewModel.refreshServers(useBootstrap = true) })
                     }
                 }
             } else if (sorted.isEmpty()) {

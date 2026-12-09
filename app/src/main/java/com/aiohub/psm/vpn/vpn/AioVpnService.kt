@@ -160,7 +160,10 @@ class AioVpnService : VpnService() {
     /** True when a stop was requested — startTunnel() aborts at the next checkpoint. */
     private fun abortIfStopping(): Boolean {
         if (!stopping) return false
-        stopTunnel(graceful = true)
+        // (v1.4.5) This IS the start job — call the internal
+        // teardown directly. The outer stopTunnel() would defer
+        // (the job is not complete) and the tunnel would leak.
+        stopTunnelInternal(graceful = true)
         stopSelf()
         return true
     }
@@ -243,7 +246,11 @@ class AioVpnService : VpnService() {
         val coreInstance = LibV2RayCore(applicationContext)
         if (!coreInstance.start(config)) {
             VpnManager.setState(VpnManager.VpnState.Error("core_start"))
-            stopTunnel(graceful = false)
+            // (v1.4.5) Direct internal teardown: this IS the start
+            // job, the outer stopTunnel() would defer and leak.
+            // Graceful when a stop was already requested (no kill
+            // switch needed then); otherwise hold the blocking TUN.
+            stopTunnelInternal(graceful = !stopping)
             stopSelf()
             return
         }
@@ -269,7 +276,9 @@ class AioVpnService : VpnService() {
             try { ParcelFileDescriptor.adoptFd(rawFd).close() } catch (_: Exception) { }
             tunRawFd = null
             VpnManager.setState(VpnManager.VpnState.Error("hev_start_failed"))
-            stopTunnel(graceful = false)
+            // (v1.4.5) Direct internal teardown (see the core-start
+            // failure above): this IS the start job.
+            stopTunnelInternal(graceful = !stopping)
             stopSelf()
             return
         }
@@ -376,8 +385,28 @@ class AioVpnService : VpnService() {
 
     private fun stopTunnel(graceful: Boolean) {
         stopping = true
-        startJob?.cancel()
+        val job = startJob
         startJob = null
+        job?.cancel()
+        if (job != null && !job.isCompleted) {
+            // (v1.4.5) A start is still inside a blocking call
+            // (cancel cannot stop it — startTunnel has no suspension
+            // points). Do NOT touch the TUN fd, hev or the core
+            // here: the start job's own abort/catch path runs the
+            // full teardown the moment the blocking call returns.
+            // Closing the fd underneath a starting tunnel kills the
+            // process natively — that is what made the app exit when
+            // a bootstrap reload released (stop) while its connect
+            // was still starting, or when Disconnect was tapped
+            // mid-connect. Only flush usage now; the state flips to
+            // Disconnected when the teardown runs.
+            statsJob?.cancel()
+            statsJob = null
+            VpnManager.flushUsage()
+            UsageHistory.flush(applicationContext)
+            VpnManager.flushFreeUsage()
+            return
+        }
         stopTunnelInternal(graceful)
     }
 
@@ -424,7 +453,10 @@ class AioVpnService : VpnService() {
             VpnManager.setState(VpnManager.VpnState.Blocked)
             startBlockingNotification()
         } else {
-            stopForeground(STOP_FOREGROUND_REMOVE)
+            // (v1.4.5) A deferred teardown can run after the service
+            // was already destroyed (ACTION_STOP called stopSelf()
+            // while the start was still in flight) — never let it throw.
+            try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) { }
             VpnManager.setState(VpnManager.VpnState.Disconnected)
             // Refresh the displayed IP now the tunnel is down, so it
             // shows the real IP again instead of the stale VPN one.
