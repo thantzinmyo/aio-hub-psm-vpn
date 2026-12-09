@@ -12,8 +12,8 @@ android {
         applicationId = "com.aiohub.psm.vpn"
         minSdk = 26
         targetSdk = 34
-        versionCode = 34
-        versionName = "1.4.8"
+        versionCode = 36
+        versionName = "1.5.0"
 
         // Only 64-bit + 32-bit ARM and x86_64: the V2Ray core AAR ships these ABIs.
         ndk {
@@ -23,8 +23,18 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // (v1.5.0) R8 stays OFF, deliberately. The phone-tested
+            // test build (vc35/1.4.9) was built d8-only with no R8 and
+            // passed both phone checks (uninstall→install→Connect and
+            // Clear data→Connect); the release ships that exact tested
+            // configuration. R8 renaming was already exonerated as a
+            // crash cause (the proven Connect crash was the missing
+            // geo .dat files in filesDir + unregistered JVM), so
+            // turning R8 back on now would only reintroduce an
+            // untested variable. The fix is the geo-asset copy +
+            // go.Seq.setContext (see VpnCore.kt / AioHubApp.kt).
+            isMinifyEnabled = false
+            isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"

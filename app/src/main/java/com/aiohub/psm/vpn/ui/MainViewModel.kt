@@ -186,8 +186,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             prefs.favoriteServers = favs.joinToString(",")
         }
         if (prefs.selectedServerName == item.name) {
-            repository.freeServer()?.let { selectServer(it.name) }
-                ?: run { prefs.selectedServerName = ""; _selectedServerName.value = "" }
+            // (v1.4.9) No auto-pick: when the selected server is gone
+            // the selection clears — Home shows no server until the
+            // user picks one. Connect still falls back to the first
+            // free server via selectedServer().
+            prefs.selectedServerName = ""
+            _selectedServerName.value = ""
         }
     }
 
@@ -359,8 +363,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             prefs.favoriteServers = favs.joinToString(",")
         }
         if (names.contains(prefs.selectedServerName)) {
-            repository.freeServer()?.let { selectServer(it.name) }
-                ?: run { prefs.selectedServerName = ""; _selectedServerName.value = "" }
+            // (v1.4.9) No auto-pick (see removeCustomServer above).
+            prefs.selectedServerName = ""
+            _selectedServerName.value = ""
         }
     }
 
@@ -559,9 +564,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         if (repository.loadCached()) {
             _servers.value = repository.servers
             _premium.value = _premium.value.copy(isPremium = repository.isPremium)
-            if (_selectedServerName.value.isBlank()) {
-                repository.freeServer()?.let { selectServer(it.name) }
-            }
+            // (v1.4.9) No auto-pick on first load: a blank selection
+            // stays blank — Home shows "tap to select a server"
+            // until the user picks one. Connect still uses the first
+            // free server via selectedServer().
         }
         if (!repository.hasCache) refreshServers()
         // In-app update check (GitHub) — background, non-blocking; a
@@ -621,6 +627,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             ?: repository.findByName(_selectedServerName.value) ?: repository.freeServer()
 
     /**
+     * The server Home DISPLAYS — only one the user actually picked.
+     * Unlike selectedServer() (used by the Connect path, which falls
+     * back to the first free server), this returns null when nothing
+     * was picked, so Home shows no server while disconnected.
+     * (v1.4.9 — Alexander: "vpn မချိတ်ရင် Server မပေါ်ဘူး".)
+     */
+    fun selectedServerForDisplay(): ServerInfo? =
+        _customServers.value.firstOrNull { it.name == _selectedServerName.value }?.toServerInfo()
+            ?: repository.findByName(_selectedServerName.value)
+
+    /**
      * The subscription the selected server came from, or null
      * (feed server or a pasted key). Home shows its data usage /
      * remaining and expiry when it has any (v1.3.1).
@@ -675,9 +692,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     .onSuccess { list ->
                         _servers.value = list
                         _premium.value = _premium.value.copy(isPremium = repository.isPremium)
-                        if (_selectedServerName.value.isBlank()) {
-                            repository.freeServer()?.let { selectServer(it.name) }
-                        }
+                        // (v1.4.9) No auto-pick here either: a refresh
+                        // must never choose a server for the user.
+                        // The previous fix removed the auto-pick from
+                        // init / removeCustomServer / sub removal but
+                        // MISSED this site, so a fresh install still
+                        // auto-selected the first free server on the
+                        // first refresh and Home showed it while
+                        // disconnected. Home shows no server until
+                        // the user picks one (Alexander: "vpn မချိတ်ရင်
+                        // Server မပေါ်ဘူး"). Connect still falls back
+                        // to the first free server via selectedServer().
                     }
                     .onFailure {
                         _serversError.value = "network"

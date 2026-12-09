@@ -723,7 +723,19 @@ class ServerRepository(context: Context) {
                 cache.save(res.servers, res.isPremium)
             }
         }
-        return result.map { it.servers }
+        // (v1.4.9, ISSUE-5) A backend error body (ok=false — feed
+        // down, bad device id) is a FAILURE, not an empty list: the
+        // old code mapped it to it.servers (empty by default), which
+        // silently wiped the server list in the UI with no error
+        // shown. Callers (refreshServers) now get onFailure and show
+        // the network error instead, keeping the last-known list.
+        return result.fold(
+            onSuccess = { res ->
+                if (res.ok) Result.success(res.servers)
+                else Result.failure(IllegalStateException(res.error ?: "servers_failed"))
+            },
+            onFailure = { Result.failure(it) }
+        )
     }
 
     fun findByName(name: String): ServerInfo? = servers.firstOrNull { it.name == name }

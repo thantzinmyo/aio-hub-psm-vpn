@@ -2,6 +2,7 @@ package com.aiohub.psm.vpn.vpn
 
 import android.content.Context
 import android.util.Base64
+import java.io.File
 import com.aiohub.psm.vpn.util.AppLog
 import libv2ray.CoreCallbackHandler
 import libv2ray.CoreController
@@ -40,8 +41,16 @@ import java.util.concurrent.atomic.AtomicBoolean
 // initCoreEnv(envPath, "") sets v2ray.location.asset/cert to
 // envPath (the app's files dir); the core's file reader falls back
 // to the APK's assets/ for geoip.dat / geosite.dat when they are
-// not on disk, so the geo files are packaged in assets/ and NOT
-// copied to files at runtime (same as v1.4.0).
+// not on disk — BUT that fallback needs a registered JVM, and this
+// app never registered one, so on a fresh install (empty filesDir)
+// the fallback hit Go log.Fatalf("asset: no current JVM") and the
+// process exited(1) on every Connect (bugreport 2026-12-09, proven).
+// FIX (v1.4.9): GeoAssets.ensure() copies both .dat files from
+// assets/ into filesDir at startup, BEFORE initCoreEnv, so the disk
+// read always succeeds and the broken fallback is never reached.
+// go.Seq.setContext() is also called once at startup (AioHubApp)
+// as belt-and-braces, so the fallback would work even if a file
+// were ever missing again.
 //
 // The core runs a local SOCKS inbound on 127.0.0.1:10808 — the ONE
 // unified SOCKS port (hev-socks5-tunnel, refreshIp and the API proxy
@@ -454,6 +463,52 @@ object ServerLinkParser {
     }
 }
 
+// ---- Geo data files (v1.4.9 crash fix) ---------------------------
+// The V2Ray config's geoip:private / geosite:private routing rules
+// make core.New load geoip.dat + geosite.dat on EVERY Connect. The
+// files ship in the APK's assets/ but the core reads them from the
+// files dir (initCoreEnv envPath). Before v1.4.9 the app never copied
+// them there, so a fresh install / clear-data left filesDir empty and
+// the core's APK-asset fallback died with "asset: no current JVM"
+// (no JVM was ever registered) — the app exited(1) 158 ms after the
+// Connect tap, every time (bugreport 2026-12-09, proven).
+// This copies both files from assets/ into filesDir (via a temp file
+// + rename, so a crash mid-copy can never leave a partial .dat).
+// A file already on disk with a non-zero size is trusted and left
+// alone — the copy only runs for missing / empty files, so it costs
+// nothing on normal launches. Called from AioHubApp.onCreate AND
+// from ensureEnv (below), so no core path can run before the files
+// exist.
+object GeoAssets {
+    private val FILES = listOf("geoip.dat", "geosite.dat")
+
+    /** True when both files are present in filesDir afterwards. */
+    fun ensure(context: Context): Boolean {
+        var ok = true
+        for (name in FILES) {
+            val dest = File(context.filesDir, name)
+            try {
+                if (dest.exists() && dest.length() > 0L) continue
+                val tmp = File(context.filesDir, "$name.tmp")
+                context.assets.open(name).use { input ->
+                    tmp.outputStream().use { output -> input.copyTo(output) }
+                }
+                if (tmp.length() <= 0L || !tmp.renameTo(dest)) {
+                    try { tmp.delete() } catch (_: Exception) { }
+                    AppLog.e("GeoAssets", "copy $name failed (empty/rename)")
+                    ok = false
+                } else {
+                    AppLog.d("GeoAssets", "copied $name (${dest.length()} bytes)")
+                }
+            } catch (t: Throwable) {
+                AppLog.e("GeoAssets", "copy $name failed", t)
+                ok = false
+            }
+        }
+        return ok
+    }
+}
+
 // ---- V2Ray config builder -------------------------------------------
 
 object V2RayConfigBuilder {
@@ -825,6 +880,12 @@ class LibV2RayCore(context: Context) : VpnCore {
          */
         fun ensureEnv(context: Context) {
             if (envDone.getAndSet(true)) return
+            // (v1.4.9) Geo .dat files MUST be on disk before
+            // initCoreEnv: the core reads them from filesDir on every
+            // Connect, and a missing file used to kill the process
+            // (Go "asset: no current JVM"). Copy first (no-op when
+            // already present), then init the env.
+            GeoAssets.ensure(context)
             try {
                 Libv2ray.initCoreEnv(context.filesDir.absolutePath, "")
                 AppLog.d("VpnCore", "libv2ray version: ${Libv2ray.checkVersionX()}")

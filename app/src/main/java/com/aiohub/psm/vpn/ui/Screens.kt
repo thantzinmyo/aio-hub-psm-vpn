@@ -177,7 +177,14 @@ fun HomeScreen(
 
     val connected = vpnState is VpnManager.VpnState.Connected
     val connecting = vpnState is VpnManager.VpnState.Connecting
-    val selected = viewModel.selectedServer()
+    // (v1.4.9) Display: only a server the user actually picked —
+    // null while disconnected with no selection, so Home shows no
+    // server ("tap to select a server" card) instead of the
+    // auto-picked first free server.
+    val selected = viewModel.selectedServerForDisplay()
+    // Connect-time server (keeps the free-server fallback): tapping
+    // Connect with no selection still connects the first free server.
+    val connectServer = viewModel.selectedServer()
     val upSpeed = (vpnState as? VpnManager.VpnState.Connected)?.upBytesPerSec ?: 0L
     val downSpeed = (vpnState as? VpnManager.VpnState.Connected)?.downBytesPerSec ?: 0L
 
@@ -256,7 +263,7 @@ fun HomeScreen(
                     )
                     .clickable(enabled = !connecting) {
                         if (connected) onDisconnectRequest()
-                        else selected?.let { onConnectRequest(it) } ?: onNavigateToServers()
+                        else connectServer?.let { onConnectRequest(it) } ?: onNavigateToServers()
                     },
                 contentAlignment = Alignment.Center
             ) {

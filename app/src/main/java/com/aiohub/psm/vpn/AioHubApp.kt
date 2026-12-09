@@ -23,6 +23,21 @@ class AioHubApp : Application() {
         super.onCreate()
         installCrashHandler()
         AppLog.init(this)
+        // (v1.4.9) Connect-crash fix — MUST run before any core use:
+        // copy geoip.dat + geosite.dat from APK assets into filesDir
+        // (the V2Ray core reads them from there on every Connect; a
+        // fresh install has an empty filesDir and the missing files
+        // used to kill the process — bugreport 2026-12-09, proven).
+        com.aiohub.psm.vpn.vpn.GeoAssets.ensure(this)
+        // (v1.4.9) Belt-and-braces: register the JVM with gomobile so
+        // the APK-asset fallback would work even if a geo file were
+        // ever missing again. go.Seq.setContext is the registration
+        // the library expects; nobody ever called it before.
+        try {
+            go.Seq.setContext(this)
+        } catch (t: Throwable) {
+            AppLog.e("AioHubApp", "go.Seq.setContext failed", t)
+        }
         // Notification channel for the in-app update "tap to install"
         // fallback (v1.1.2). Created here so it exists before any
         // download completes; the receiver creates it lazily too.

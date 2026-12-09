@@ -89,6 +89,10 @@ jobs:
           unzip -l "$AAR" | grep -E 'jni/(arm64-v8a|armeabi-v7a|x86_64)/libgojni.so|assets/(geoip|geosite).dat'
 
       - name: Build hev-socks5-tunnel (.so for 3 ABIs)
+        # Unpinned HEAD (as in v1.4.8): the halted v1.4.9 pin to
+        # 786edc86 is reverted — the bugreport (2026-12-09) proved the
+        # Connect crash is the missing geo .dat files, not hev, so
+        # pinning hev is unnecessary.
         env:
           ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/26.3.11579264
         run: |
@@ -122,7 +126,8 @@ jobs:
 
       - name: Build release APK (unsigned)
         # The project's gradle.properties is tuned for a tiny VM (1 GB heap);
-        # the runner has plenty of RAM, so raise the heap for R8 here.
+        # the runner has plenty of RAM, so raise the heap for the build here
+        # (kotlinc/d8; R8 is OFF for v1.5.0, same as the phone-tested build).
         # -x lintVitalRelease: the manual build runs no lint. Lint's only
         # fatal errors here are 4x InvalidFragmentVersionForActivityResult
         # on MainActivity's registerForActivityResult calls — the app is a
@@ -169,14 +174,14 @@ jobs:
           PY
           "$ANDROID_HOME/build-tools/34.0.0/zipalign" -f -p 4 \
             app/build/outputs/apk/release/app-release-unsigned-packed.apk \
-            app/build/outputs/apk/release/aio-hub-psm-v1.4.7-release-unsigned.apk
+            app/build/outputs/apk/release/aio-hub-psm-v1.5.0-release-unsigned.apk
           "$ANDROID_HOME/build-tools/34.0.0/aapt2" dump badging \
-            app/build/outputs/apk/release/aio-hub-psm-v1.4.7-release-unsigned.apk | head -3
-          ls -lh app/build/outputs/apk/release/aio-hub-psm-v1.4.7-release-unsigned.apk
+            app/build/outputs/apk/release/aio-hub-psm-v1.5.0-release-unsigned.apk | head -3
+          ls -lh app/build/outputs/apk/release/aio-hub-psm-v1.5.0-release-unsigned.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: aio-hub-psm-v1.4.7-release-unsigned
-          path: app/build/outputs/apk/release/aio-hub-psm-v1.4.7-release-unsigned.apk
+          name: aio-hub-psm-v1.5.0-release-unsigned
+          path: app/build/outputs/apk/release/aio-hub-psm-v1.5.0-release-unsigned.apk
           if-no-files-found: error

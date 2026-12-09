@@ -90,6 +90,18 @@ class AioVpnService : VpnService() {
      * stayed up after "disconnect").
      */
     @Volatile private var stopping: Boolean = false
+    /**
+     * Monotonic generation of Connect attempts (v1.4.9, ISSUE-6).
+     * Every ACTION_START bumps it. A superseded start's teardown /
+     * failure path must not touch shared state (notification, VPN
+     * state, stopSelf) that now belongs to a newer start — without
+     * this, a failing old start cancelled the just-posted
+     * "Connecting…" notification and could stopSelf() the service
+     * out from under the new connect. Teardowns and failure reports
+     * take the epoch of the start they belong to and no-op on the
+     * shared state when it is stale.
+     */
+    @Volatile private var startEpoch = 0
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
@@ -99,6 +111,12 @@ class AioVpnService : VpnService() {
                 return START_NOT_STICKY
             }
             ACTION_START -> {
+                // (v1.4.9, ISSUE-6) New connect generation: every
+                // start gets a fresh epoch before anything else, so
+                // a superseded start's teardown cannot cancel this
+                // start's notification or stop the service under it.
+                startEpoch += 1
+                val epoch = startEpoch
                 val link = intent.getStringExtra(EXTRA_LINK).orEmpty()
                 val serverName = intent.getStringExtra(EXTRA_SERVER_NAME).orEmpty()
                 val dns = intent.getStringArrayListExtra(EXTRA_DNS) ?: arrayListOf()
@@ -134,13 +152,22 @@ class AioVpnService : VpnService() {
                     try { prevStart?.join() } catch (_: CancellationException) { }
                     // (Internal teardown: must not touch startJob or
                     // the stopping flag — this IS the new start.)
-                    stopTunnelInternal(graceful = true)
+                    // (v1.4.9) Do NOT remove the foreground
+                    // notification here: "Connecting…" was just posted
+                    // by startForegroundConnecting() above, and this
+                    // teardown runs BEFORE startTunnel — removing it
+                    // left the service with no notification through
+                    // the whole connect sequence (log: FGS stop +
+                    // notification cancel ~20 ms after Connect).
+                    stopTunnelInternal(graceful = true, removeNotification = false, epoch = epoch)
                     try {
-                        startTunnel(link, serverName, dns, excluded)
+                        startTunnel(link, serverName, dns, excluded, epoch)
                     } catch (e: CancellationException) {
                         // A stop arrived mid-connect — tear down whatever
                         // was already opened, then let the coroutine end.
-                        stopTunnelInternal(graceful = true)
+                        // (v1.4.9) Epoch-guarded: a superseded start
+                        // must not remove the newer start's notification.
+                        stopTunnelInternal(graceful = true, epoch = epoch)
                         throw e
                     } catch (t: Throwable) {
                         // (v1.4.5) NOTHING on the start path may kill
@@ -148,9 +175,10 @@ class AioVpnService : VpnService() {
                         // bridge, config, TUN, hev) surfaces as an
                         // Error state and the tunnel is torn down.
                         AppLog.e("VpnService", "startTunnel failed", t)
-                        VpnManager.setState(VpnManager.VpnState.Error("core_start"))
-                        stopTunnelInternal(graceful = true)
-                        stopSelf()
+                        // (v1.4.9) Epoch-guarded: only the latest start
+                        // may report the Error state or stop the service.
+                        stopTunnelInternal(graceful = true, epoch = epoch)
+                        failStart(epoch, "core_start")
                     }
                 }
             }
@@ -158,27 +186,45 @@ class AioVpnService : VpnService() {
         return START_NOT_STICKY
     }
 
-    /** True when a stop was requested — startTunnel() aborts at the next checkpoint. */
-    private fun abortIfStopping(): Boolean {
+    /**
+     * True when a stop was requested — startTunnel() aborts at the next checkpoint.
+     * (v1.4.9, ISSUE-6) Epoch-guarded: a superseded start aborts quietly —
+     * it must not tear down or stop the service, because the newer start
+     * now owns the tunnel lifecycle (its own pre-teardown cleans up).
+     */
+    private fun abortIfStopping(epoch: Int): Boolean {
         if (!stopping) return false
+        if (epoch != startEpoch) return true
         // (v1.4.5) This IS the start job — call the internal
         // teardown directly. The outer stopTunnel() would defer
         // (the job is not complete) and the tunnel would leak.
-        stopTunnelInternal(graceful = true)
+        stopTunnelInternal(graceful = true, epoch = epoch)
         stopSelf()
         return true
+    }
+
+    /**
+     * Reports a start failure (Error state + stop the service), but
+     * only if this start is still the latest (v1.4.9, ISSUE-6). A
+     * superseded start must not overwrite the newer start's state
+     * or stop the service out from under it.
+     */
+    private fun failStart(epoch: Int, code: String) {
+        if (epoch != startEpoch) return
+        VpnManager.setState(VpnManager.VpnState.Error(code))
+        stopSelf()
     }
 
     private suspend fun startTunnel(
         link: String,
         serverName: String,
         dnsServers: List<String>,
-        excludedApps: List<String>
+        excludedApps: List<String>,
+        epoch: Int
     ) {
         VpnManager.setState(VpnManager.VpnState.Connecting(serverName))
         if (!HevTunnel.isAvailable) {
-            VpnManager.setState(VpnManager.VpnState.Error("hev_missing"))
-            stopSelf()
+            failStart(epoch, "hev_missing")
             return
         }
         val parsed = ServerLinkParser.parse(link)
@@ -188,11 +234,10 @@ class AioVpnService : VpnService() {
             // error code so the UI can say "unsupported" instead of
             // "bad server config".
             val code = if (ServerLinkParser.isUnsupportedProtocol(link)) "unsupported_protocol" else "server_config"
-            VpnManager.setState(VpnManager.VpnState.Error(code))
-            stopSelf()
+            failStart(epoch, code)
             return
         }
-        if (abortIfStopping()) return
+        if (abortIfStopping(epoch)) return
         val config = V2RayConfigBuilder.build(parsed, dnsServers)
         currentServerName = serverName
 
@@ -229,20 +274,18 @@ class AioVpnService : VpnService() {
             // whatever VPN was up (ours or another app's) and grants
             // ours. A failure here is a permission problem, never a
             // reason to refuse or exit.
-            VpnManager.setState(VpnManager.VpnState.Error("vpn_permission"))
-            stopSelf()
+            failStart(epoch, "vpn_permission")
             return
         }
         if (tun == null) {
             // (v1.4.8) establish() returns null when the tunnel
             // cannot be created (e.g. VPN permission revoked) — a
             // permission error, not "another VPN is active".
-            VpnManager.setState(VpnManager.VpnState.Error("vpn_permission"))
-            stopSelf()
+            failStart(epoch, "vpn_permission")
             return
         }
         tunFd = tun
-        if (abortIfStopping()) return
+        if (abortIfStopping(epoch)) return
         // (v1.4.8) The foreground notification stays on
         // "Connecting…" (posted in onStartCommand) until the core
         // AND the hev bridge are actually up — the old code flipped
@@ -254,17 +297,18 @@ class AioVpnService : VpnService() {
         // 2) Start the V2Ray core (SOCKS inbound on 127.0.0.1:10808).
         val coreInstance = LibV2RayCore(applicationContext)
         if (!coreInstance.start(config)) {
-            VpnManager.setState(VpnManager.VpnState.Error("core_start"))
             // (v1.4.5) Direct internal teardown: this IS the start
             // job, the outer stopTunnel() would defer and leak.
             // Graceful when a stop was already requested (no kill
             // switch needed then); otherwise hold the blocking TUN.
-            stopTunnelInternal(graceful = !stopping)
-            stopSelf()
+            // (v1.4.9) Epoch-guarded: a superseded start's teardown
+            // must not touch the newer start's notification/state.
+            stopTunnelInternal(graceful = !stopping, epoch = epoch)
+            failStart(epoch, "core_start")
             return
         }
         core = coreInstance
-        if (abortIfStopping()) return
+        if (abortIfStopping(epoch)) return
 
         // 3) Bridge TUN -> SOCKS with hev-socks5-tunnel (in-process JNI).
         // Detach the fd from the ParcelFileDescriptor and hand it to
@@ -284,15 +328,15 @@ class AioVpnService : VpnService() {
         if (!hevStarted) {
             try { ParcelFileDescriptor.adoptFd(rawFd).close() } catch (_: Exception) { }
             tunRawFd = null
-            VpnManager.setState(VpnManager.VpnState.Error("hev_start_failed"))
             // (v1.4.5) Direct internal teardown (see the core-start
             // failure above): this IS the start job.
-            stopTunnelInternal(graceful = !stopping)
-            stopSelf()
+            // (v1.4.9) Epoch-guarded (see the core-start failure).
+            stopTunnelInternal(graceful = !stopping, epoch = epoch)
+            failStart(epoch, "hev_start_failed")
             return
         }
         hevOwnsFd = true
-        if (abortIfStopping()) return
+        if (abortIfStopping(epoch)) return
 
         lastUp = 0L
         lastDown = 0L
@@ -427,8 +471,23 @@ class AioVpnService : VpnService() {
      * the previous start (cancelling its own job there would abort
      * the new start, and setting stopping would fail its own
      * abortIfStopping checks). (v1.4.5)
+     *
+     * [removeNotification] is false only for the pre-teardown at the
+     * start of a new connect: the "Connecting…" notification was just
+     * posted and must survive until the tunnel state is real.
+     * Every real teardown (failure, disconnect, destroy) keeps the
+     * default true and removes it.
+     *
+     * [epoch] (v1.4.9, ISSUE-6): the generation of the start this
+     * teardown belongs to. Resource cleanup (hev, fds, core) always
+     * runs, but the shared-state block at the end (notification,
+     * VPN state, Blocked) runs only when the epoch is still the
+     * latest — a superseded start must not touch state that now
+     * belongs to a newer start. Callers that are not part of a
+     * start (user Disconnect, onDestroy, onRevoke) use the default,
+     * which is always the current epoch.
      */
-    private fun stopTunnelInternal(graceful: Boolean) {
+    private fun stopTunnelInternal(graceful: Boolean, removeNotification: Boolean = true, epoch: Int = startEpoch) {
         statsJob?.cancel()
         statsJob = null
         // Data usage (v1.2.0): persist the counters now, so the last
@@ -458,6 +517,12 @@ class AioVpnService : VpnService() {
         core = null
         try { tunFd?.close() } catch (_: Exception) { }
         tunFd = null
+        // (v1.4.9, ISSUE-6) A superseded start's teardown has done
+        // its resource cleanup above; it must NOT touch shared state
+        // — the notification, the VPN state and the Blocked state
+        // now belong to the newer start. The newer start's own
+        // pre-teardown reports the state.
+        if (epoch != startEpoch) return
         if (!graceful && killSwitchOn) {
             holdBlockingTun()
             VpnManager.setState(VpnManager.VpnState.Blocked)
@@ -466,7 +531,12 @@ class AioVpnService : VpnService() {
             // (v1.4.5) A deferred teardown can run after the service
             // was already destroyed (ACTION_STOP called stopSelf()
             // while the start was still in flight) — never let it throw.
-            try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) { }
+            // (v1.4.9) The pre-teardown of a new connect passes
+            // removeNotification=false: the "Connecting…" notification
+            // must stay up until the tunnel state is real.
+            if (removeNotification) {
+                try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) { }
+            }
             VpnManager.setState(VpnManager.VpnState.Disconnected)
             // Refresh the displayed IP now the tunnel is down, so it
             // shows the real IP again instead of the stale VPN one.
