@@ -81,7 +81,10 @@ jobs:
           go install "github.com/sagernet/gomobile/cmd/gomobile@$GOMOBILE_VER"
           go install "github.com/sagernet/gomobile/cmd/gobind@$GOMOBILE_VER"
           export PATH="$PATH:$(go env GOPATH)/bin"
-          gomobile init -ndk "$ANDROID_NDK_HOME"
+          # NOTE: gomobile v0.1.12's `init` takes NO -ndk flag
+          # (usage: `gomobile init [-openal dir]`) — it reads
+          # ANDROID_NDK_HOME from the environment instead (set above).
+          gomobile init
           gomobile bind -v -target android -androidapi 24 \
             -javapkg=io.nekohasekai -libname=box \
             -o "$GITHUB_WORKSPACE/app/libs/libbox.aar" \
