@@ -1,11 +1,15 @@
 {
-  "versionCode": 31,
-  "versionName": "1.4.5",
-  "apkUrl": "https://github.com/thantzinmyo/aio-hub-psm-vpn/releases/download/v1.4.5/aio-hub-psm-v1.4.5-release.apk",
-  "sha256": "e8af5c15eb69e8e2f7f41cf6ae8f993b96760e4dc373804f94544049ecc00ef8",
+  "versionCode": 32,
+  "versionName": "1.4.6",
+  "apkUrl": "https://github.com/thantzinmyo/aio-hub-psm-vpn/releases/download/v1.4.6/aio-hub-psm-v1.4.6-release.apk",
+  "sha256": "bb282b86442e19a537e410d85c95b600836b1d69572a2057bc40ce18ff051d44",
   "forceUpdate": false,
   "notes": [
-    "တခြား VPN ဖွင့်ထားချိန် Connect/Refresh နှိပ်ရင် app ပိတ်ထွက်တာ ပြင်ထားတယ်",
+    "Hidden bootstrap tunnel ကျန်နေတာ ပြင်ထားတယ် — ၁၀ စက္ကန့်အတွင်း အလိုအလျောက် ဖြုတ်ချပေးတယ်",
+    "Background bootstrap က Server Refresh နဲ့ sub-link ထည့်/refresh မှသာ ချိတ်တယ်",
+    "Connect နှိပ်ရင် bootstrap tunnel ကို အရင်ဖြုတ်ပြီး ရွေးထားတဲ့ server ကို ချိတ်တယ်",
+    "Connect/Refresh နှိပ်လို့ app ပိတ်ထွက်တာ ပြင်ထားတယ်",
+    "About screen အသစ် — logo၊ app နာမည်၊ version ပါဝင်တယ်",
     "Dark mode sub-screen ခေါင်းစဉ်တွေ မြင်ရပြီ၊ Light theme နို့နစ် အဖြူရောင် ဖြစ်သွားပြီ",
     "Data Usage ကတ် This month/Today ထပ်နေတာ ပြင်ထားတယ်"
   ]
