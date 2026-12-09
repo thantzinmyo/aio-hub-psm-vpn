@@ -1,14 +1,13 @@
 {
-  "versionCode": 33,
-  "versionName": "1.4.7",
-  "apkUrl": "https://github.com/thantzinmyo/aio-hub-psm-vpn/releases/download/v1.4.7/aio-hub-psm-v1.4.7-release.apk",
-  "sha256": "6576a10b331218c94b83431e8afd5c68adb1a455a9356db604e9ebee911ddb2b",
+  "versionCode": 34,
+  "versionName": "1.4.8",
+  "apkUrl": "https://github.com/thantzinmyo/aio-hub-psm-vpn/releases/download/v1.4.8/aio-hub-psm-v1.4.8-release.apk",
+  "sha256": "d24dbd34be2f9b56be245a46dffdc0afa06526b29b6c4e3e5336cf61af3abf50",
   "forceUpdate": false,
   "notes": [
-    "Background Auto Connect ကို လုံးဝ ဖြုတ်လိုက်ပြီ — hidden bootstrap tunnel မရှိတော့ပါ",
-    "Light Mode နို့နစ် အဖြူရောင် အစစ် ဖြစ်သွားပြီ",
-    "ATOM / Starlink / All Sim tab တွေ ဖြုတ်လိုက်ပြီ",
-    "Settings ထဲက \"Privacy & Apps\" ကို \"Split Tunnel\" လို့ နာမည် ပြောင်းလိုက်ပြီ",
-    "About screen အသစ် — AIO HUB PSM လုပ်ငန်းနဲ့ \"၂၀၂၀ ကတည်းက\" ပါဝင်တယ်"
+    "Connect နှိပ်ရင် ချိတ်ထားတဲ့ VPN ကို ဖြတ်ပြီး ရွေးထားတဲ့ ဆာဗာကို ချိတ်ပေးပါတယ်",
+    "Kill Switch မူလအတိုင်း ပိတ်ထားပါပြီ (အရင်က သူ့အလိုလို ပွင့်နေခဲ့တာ)",
+    "Notification က တကယ် ချိတ်မိမှ \"Connected\" လို့ ပြပါတယ်",
+    "About အသစ် — aiohubpsm.tech စာသားအတိုင်း (2020) + ဝက်ဘ်ဆိုက် link တွေ"
   ]
 }
