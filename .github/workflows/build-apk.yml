@@ -1,0 +1,155 @@
+name: Build APK
+
+# Builds the AIO HUB PSM VPN app (release, unsigned) on GitHub's servers.
+# The APK is uploaded as an artifact; it is signed afterwards (locally),
+# never in this workflow — no keystore or password lives in this repo.
+#
+# Why CI builds it: the author's own machine cannot run Gradle's
+# client<->daemon localhost link, so the build runs here instead.
+# Two native pieces are built fresh on every run (they are NOT committed
+# to the repo):
+#   - libbox.aar (sing-box v1.14.8, the VPN core since v1.4.1) — built
+#     from source with Go + SagerNet gomobile (see "Build libbox.aar").
+#   - libhev-socks5-tunnel.so — built from source with the Android NDK.
+# The .so files are stored deflate-compressed in the uploaded APK
+# (matching the v1.4.2 manual build; Gradle stores them uncompressed
+# by default), so the artifact is ~80 MB instead of ~221 MB.
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages
+        run: |
+          yes | sdkmanager --licenses
+          sdkmanager "platforms;android-34" "build-tools;34.0.0" "ndk;26.3.11579264"
+
+      - name: Set up Go 1.27
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+          cache: false
+
+      - name: Build libbox.aar from source (sing-box v1.14.8)
+        # The VPN core. Tags match the v1.4.1 manual-build AAR (verified
+        # from the shipped AAR: WireGuard / Hysteria2 / TUIC / uTLS /
+        # Clash API / naive present; gVisor / ECH absent).
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/26.3.11579264
+          GOTOOLCHAIN: local
+          CGO_ENABLED: '1'
+        run: |
+          git clone --depth 1 --branch v1.14.8 \
+            https://github.com/SagerNet/sing-box.git /tmp/sing-box
+          cd /tmp/sing-box
+          # SagerNet's gomobile fork, at the version this sing-box
+          # release pins in its go.mod — no version guessing. Fall back
+          # to v0.1.12 if the module does not pin it.
+          GOMOBILE_VER=$(go list -m -f '{{.Version}}' github.com/sagernet/gomobile 2>/dev/null || echo v0.1.12)
+          echo "gomobile version: $GOMOBILE_VER"
+          go install "github.com/sagernet/gomobile/cmd/gomobile@$GOMOBILE_VER"
+          go install "github.com/sagernet/gomobile/cmd/gobind@$GOMOBILE_VER"
+          export PATH="$PATH:$(go env GOPATH)/bin"
+          gomobile init -ndk "$ANDROID_NDK_HOME"
+          gomobile bind -v -target android -androidapi 24 \
+            -javapkg=io.nekohasekai -libname=box \
+            -o "$GITHUB_WORKSPACE/app/libs/libbox.aar" \
+            -tags with_quic,with_wireguard,with_utls,with_clash_api,with_naive_outbound \
+            ./experimental/libbox
+          ls -lh "$GITHUB_WORKSPACE/app/libs/libbox.aar"
+          unzip -l "$GITHUB_WORKSPACE/app/libs/libbox.aar" | grep 'jni/.*libbox.so'
+
+      - name: Build hev-socks5-tunnel (.so for 3 ABIs)
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/26.3.11579264
+        run: |
+          git clone --depth 1 --recurse-submodules \
+            https://github.com/heiher/hev-socks5-tunnel.git /tmp/hev
+          TMPDIR=$(mktemp -d)
+          mkdir -p "$TMPDIR/jni"
+          ln -s /tmp/hev "$TMPDIR/jni/hev-socks5-tunnel"
+          echo 'include $(call all-subdir-makefiles)' > "$TMPDIR/jni/Android.mk"
+          cd "$TMPDIR"
+          "$ANDROID_NDK_HOME/ndk-build" \
+            NDK_PROJECT_PATH=. \
+            APP_BUILD_SCRIPT=jni/Android.mk \
+            "APP_ABI=armeabi-v7a arm64-v8a x86_64" \
+            APP_PLATFORM=android-26 \
+            NDK_LIBS_OUT="$TMPDIR/libs" \
+            NDK_OUT="$TMPDIR/obj" \
+            "APP_CFLAGS=-O3 -DPKGNAME=com/aiohub/psm/vpn/vpn -DCLSNAME=HevTunnel" \
+            "APP_LDFLAGS=-Wl,--build-id=none -Wl,--hash-style=gnu"
+          for abi in armeabi-v7a arm64-v8a x86_64; do
+            mkdir -p "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi"
+            cp "$TMPDIR/libs/$abi/libhev-socks5-tunnel.so" \
+              "$GITHUB_WORKSPACE/app/src/main/jniLibs/$abi/"
+          done
+          ls -lh "$GITHUB_WORKSPACE"/app/src/main/jniLibs/*/libhev-socks5-tunnel.so
+
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: 8.7
+
+      - name: Build release APK (unsigned)
+        # The project's gradle.properties is tuned for a tiny VM (1 GB heap);
+        # the runner has plenty of RAM, so raise the heap for R8 here.
+        run: >
+          gradle assembleRelease --no-daemon --max-workers=2
+          -Dorg.gradle.jvmargs="-Xmx4096m -XX:MaxMetaspaceSize=512m -Dfile.encoding=UTF-8"
+
+      - name: Compress .so entries + zipalign
+        # Gradle stores .so files uncompressed; the v1.4.2 manual build
+        # stores them deflate-compressed (~221 MB -> ~80 MB). Re-pack
+        # the unsigned APK the same way, verify every .so is deflated,
+        # then zipalign so it can be signed locally afterwards.
+        run: |
+          python3 - <<'PY'
+          import zipfile
+          src = 'app/build/outputs/apk/release/app-release-unsigned.apk'
+          dst = 'app/build/outputs/apk/release/app-release-unsigned-packed.apk'
+          with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, 'w', zipfile.ZIP_DEFLATED) as zout:
+              for item in zin.infolist():
+                  zout.writestr(item, zin.read(item.filename))
+          print('packed', dst)
+          PY
+          python3 - <<'PY'
+          import zipfile
+          apk = 'app/build/outputs/apk/release/app-release-unsigned-packed.apk'
+          with zipfile.ZipFile(apk) as z:
+              sos = [(i.filename, i.compress_type) for i in z.infolist() if i.filename.endswith('.so')]
+              print(sos)
+              assert len(sos) == 6, f'expected 6 .so entries, got {len(sos)}'
+              assert all(t == zipfile.ZIP_DEFLATED for _, t in sos), 'NOT all .so entries are deflate-compressed'
+          print('all 6 .so entries deflate-compressed')
+          PY
+          "$ANDROID_HOME/build-tools/34.0.0/zipalign" -f -p 4 \
+            app/build/outputs/apk/release/app-release-unsigned-packed.apk \
+            app/build/outputs/apk/release/aio-hub-psm-v1.4.2-release-unsigned.apk
+          "$ANDROID_HOME/build-tools/34.0.0/aapt2" dump badging \
+            app/build/outputs/apk/release/aio-hub-psm-v1.4.2-release-unsigned.apk | head -3
+          ls -lh app/build/outputs/apk/release/aio-hub-psm-v1.4.2-release-unsigned.apk
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: aio-hub-psm-v1.4.2-release-unsigned
+          path: app/build/outputs/apk/release/aio-hub-psm-v1.4.2-release-unsigned.apk
+          if-no-files-found: error

@@ -1,0 +1,28 @@
+# Gradle / Android build outputs
+.gradle/
+build/
+app/build/
+local.properties
+
+# The sing-box core AAR is built fresh in CI from source (see
+# .github/workflows/build-apk.yml) and is NOT committed — it is ~100 MB.
+app/libs/libbox.aar
+
+# The old V2Ray core AAR (removed in v1.4.1) was also never committed.
+app/libs/libv2ray.aar
+
+# hev tunnel .so files are built fresh in CI from source (see the workflow)
+# and are NOT committed.
+app/src/main/jniLibs/*/*.so
+
+# Release signing material — NEVER commit these.
+*.keystore
+*.jks
+keystore-password.txt
+
+# Android Studio
+.idea/
+*.iml
+
+# OS
+.DS_Store

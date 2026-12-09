@@ -1,0 +1,503 @@
+package com.aiohub.psm.vpn.vpn
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.net.VpnService
+import android.os.Build
+import android.os.ParcelFileDescriptor
+import androidx.core.app.NotificationCompat
+import com.aiohub.psm.vpn.MainActivity
+import com.aiohub.psm.vpn.R
+import com.aiohub.psm.vpn.data.ServerInfo
+import com.aiohub.psm.vpn.data.UsageHistory
+import com.aiohub.psm.vpn.util.AppLog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.io.File
+
+// =====================================================================
+// AIO HUB PSM VPN tunnel.
+//
+// Traffic flow:
+//   Apps -> Android TUN (26.26.26.1/24) -> hev-socks5-tunnel (in-process,
+//   JNI) -> sing-box SOCKS (127.0.0.1:10808) -> selected server
+//   (VLESS / VMess / Trojan / Shadowsocks / Hysteria2 / TUIC / WireGuard)
+//
+// The sing-box core runs the SOCKS inbound; hev-socks5-tunnel bridges the
+// TUN file descriptor to that SOCKS proxy inside this process (no
+// external binary, no fd passing over a socket). The TUN fd is handed
+// to hev directly via JNI — but hev does NOT close a caller-supplied
+// fd (its tunnel_fini only closes fds it opened itself), so the app
+// keeps the raw fd (tunRawFd) and closes it in stopTunnel(); without
+// that the TUN stays up after Disconnect and all traffic is blackholed.
+//
+// IMPORTANT — no protect() in the libbox API: the core runs
+// inside the app process, so the app's own package is excluded from
+// the VPN (addDisallowedApplication(packageName)) — that is how the
+// core's outbound sockets bypass the tunnel instead of looping
+// through it. The app's own API calls also bypass the VPN (fine:
+// they must stay reachable), and the public-IP lookup goes through
+// the SOCKS proxy instead (see VpnManager.refreshIp).
+//
+// Speed display: this libbox API exposes NO per-outbound byte
+// counters, so the 1-second poll diffs HevTunnel.TProxyGetStats()
+// (cumulative [tx_packets, tx_bytes, rx_packets, rx_bytes]) instead
+// of core.uplinkBytes()/downlinkBytes() (which return 0).
+//
+// The core never sees a server link except the one selected server,
+// kept in memory only for the lifetime of the connection.
+// =====================================================================
+
+class AioVpnService : VpnService() {
+
+    private var tunFd: ParcelFileDescriptor? = null
+    private var hevOwnsFd: Boolean = false
+    /**
+     * The raw TUN fd handed to hev (from ParcelFileDescriptor.detachFd).
+     * hev-socks5-tunnel does NOT close a caller-supplied fd — its
+     * tunnel_fini() only closes fds it opened itself (tun_fd_local);
+     * for an external fd it just drops the reference and the CALLER
+     * must close it. The old code detached the fd and then lost it
+     * (tunFd = null), so after Disconnect the TUN interface stayed up
+     * forever: the VPN icon stayed in the status bar and all traffic
+     * went into a dead tunnel (no internet) until the process died.
+     * This field keeps the fd so stopTunnel() can close it.
+     */
+    private var tunRawFd: Int? = null
+    private var core: VpnCore? = null
+    private var statsJob: Job? = null
+    private var startJob: Job? = null
+    private val scope = CoroutineScope(Dispatchers.IO)
+    private var currentServerName: String = ""
+    private var killSwitchOn: Boolean = true
+    private var lastUp: Long = 0L
+    private var lastDown: Long = 0L
+    /**
+     * Set when a stop was requested. startTunnel() checks it at every
+     * checkpoint and aborts — without this, a Disconnect tapped while
+     * the connection was still being established was silently undone
+     * by the in-flight startTunnel() finishing afterwards (the VPN
+     * stayed up after "disconnect").
+     */
+    @Volatile private var stopping: Boolean = false
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> {
+                stopTunnel(graceful = true)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_START -> {
+                val link = intent.getStringExtra(EXTRA_LINK).orEmpty()
+                val serverName = intent.getStringExtra(EXTRA_SERVER_NAME).orEmpty()
+                val dns = intent.getStringArrayListExtra(EXTRA_DNS) ?: arrayListOf()
+                val excluded = intent.getStringArrayListExtra(EXTRA_EXCLUDED_APPS) ?: arrayListOf()
+                killSwitchOn = intent.getBooleanExtra(EXTRA_KILL_SWITCH, true)
+                // *** startForeground() MUST be called here, synchronously,
+                // on this thread, before any async work. Android 12+
+                // kills the app with ForegroundServiceDidNotStartInTime-
+                // Exception if startForeground() is not called within ~5s
+                // of startForegroundService(). The old code only called it
+                // after parsing + TUN establish inside the coroutine, so
+                // Premium connects (slower to set up) crashed with exactly
+                // that exception. The notification starts as "Connecting"
+                // and is updated to "Connected" once the tunnel is up.
+                stopping = false
+                startForegroundConnecting(serverName)
+                startJob?.cancel()
+                startJob = scope.launch {
+                    try {
+                        startTunnel(link, serverName, dns, excluded)
+                    } catch (e: CancellationException) {
+                        // A stop arrived mid-connect — tear down whatever
+                        // was already opened, then let the coroutine end.
+                        stopTunnel(graceful = true)
+                        throw e
+                    }
+                }
+            }
+        }
+        return START_NOT_STICKY
+    }
+
+    /** True when a stop was requested — startTunnel() aborts at the next checkpoint. */
+    private fun abortIfStopping(): Boolean {
+        if (!stopping) return false
+        stopTunnel(graceful = true)
+        stopSelf()
+        return true
+    }
+
+    private suspend fun startTunnel(
+        link: String,
+        serverName: String,
+        dnsServers: List<String>,
+        excludedApps: List<String>
+    ) {
+        VpnManager.setState(VpnManager.VpnState.Connecting(serverName))
+        if (!HevTunnel.isAvailable) {
+            VpnManager.setState(VpnManager.VpnState.Error("hev_missing"))
+            stopSelf()
+            return
+        }
+        val parsed = ServerLinkParser.parse(link)
+        if (parsed == null) {
+            VpnManager.setState(VpnManager.VpnState.Error("server_config"))
+            stopSelf()
+            return
+        }
+        if (abortIfStopping()) return
+        val config = SingBoxConfigBuilder.build(parsed, dnsServers)
+        currentServerName = serverName
+
+        // 1) Establish the TUN interface. The app's own package is
+        // excluded so the sing-box core's sockets bypass the tunnel
+        // (see the header comment — no protect() in the libbox API).
+        val builder = Builder()
+            .setSession("AIO HUB PSM")
+            .setMtu(1500)
+            .addAddress(TUN_ADDRESS, 24)
+            .addRoute("0.0.0.0", 0)
+            .addRoute("::", 0)
+        dnsServers.ifEmpty { listOf("8.8.8.8", "1.1.1.1") }.forEach { builder.addDnsServer(it) }
+        try { builder.addDisallowedApplication(packageName) } catch (_: Exception) { }
+        excludedApps.forEach { pkg ->
+            try { builder.addDisallowedApplication(pkg) } catch (_: Exception) { }
+        }
+        if (killSwitchOn) {
+            // NOTE: VpnService.Builder has no setAllowBypass API (there is no
+            // such method in the Android SDK). The kill switch is enforced by
+            // holdBlockingTun(), which holds a blackhole TUN when the core
+            // dies, so traffic cannot leak. Nothing to do here.
+        }
+        val tun = try {
+            builder.establish()
+        } catch (e: Exception) {
+            AppLog.e("VpnService", "establish failed", e)
+            VpnManager.setState(VpnManager.VpnState.Error("vpn_permission"))
+            stopSelf()
+            return
+        }
+        if (tun == null) {
+            VpnManager.setState(VpnManager.VpnState.Error("vpn_permission"))
+            stopSelf()
+            return
+        }
+        tunFd = tun
+        if (abortIfStopping()) return
+        // Already in the foreground (started in onStartCommand); this
+        // refreshes the notification text to "Connected".
+        startForegroundNotification(serverName)
+
+        // 2) Start the sing-box core (SOCKS inbound on 127.0.0.1:10808).
+        val coreInstance = SingBoxCore(applicationContext)
+        if (!coreInstance.start(config)) {
+            VpnManager.setState(VpnManager.VpnState.Error("core_start"))
+            stopTunnel(graceful = false)
+            stopSelf()
+            return
+        }
+        core = coreInstance
+        if (abortIfStopping()) return
+
+        // 3) Bridge TUN -> SOCKS with hev-socks5-tunnel (in-process JNI).
+        // Detach the fd from the ParcelFileDescriptor and hand it to
+        // hev. NOTE: hev does NOT close a caller-supplied fd (see
+        // tunRawFd) — the app keeps the fd number and closes it in
+        // stopTunnel(). If hev fails to start, close it here.
+        val hevConfig = File(filesDir, "hev.yml").apply { writeText(hevConfigYaml()) }
+        val rawFd = tun.detachFd()
+        tunFd = null
+        tunRawFd = rawFd
+        val hevStarted = try {
+            HevTunnel.TProxyStartService(hevConfig.absolutePath, rawFd)
+        } catch (e: Throwable) {
+            AppLog.e("VpnService", "hev start threw", e)
+            false
+        }
+        if (!hevStarted) {
+            try { ParcelFileDescriptor.adoptFd(rawFd).close() } catch (_: Exception) { }
+            tunRawFd = null
+            VpnManager.setState(VpnManager.VpnState.Error("hev_start_failed"))
+            stopTunnel(graceful = false)
+            stopSelf()
+            return
+        }
+        hevOwnsFd = true
+        if (abortIfStopping()) return
+
+        lastUp = 0L
+        lastDown = 0L
+        VpnManager.setState(VpnManager.VpnState.Connected(serverName, 0L, 0L))
+        startStatsPolling()
+    }
+
+    /**
+     * hev-socks5-tunnel YAML config. The tunnel endpoint is 26.26.26.2
+     * (the phone side of the TUN is 26.26.26.1, set in the Builder);
+     * the SOCKS proxy is the sing-box core on 127.0.0.1:10808.
+     */
+    private fun hevConfigYaml(): String = """
+        tunnel:
+          name: tun0
+          mtu: 1500
+          ipv4: 26.26.26.2
+          ipv6: 'fc00::2'
+        socks5:
+          address: 127.0.0.1
+          port: ${SingBoxConfigBuilder.SOCKS_PORT}
+          udp: 'udp'
+    """.trimIndent()
+
+    /**
+     * hev cumulative counters as (tx_bytes, rx_bytes) — the up/down
+     * bytes the tunnel has carried since it started. (0, 0) when the
+     * native call fails or returns a short array, so a bad read
+     * shows 0 B/s instead of crashing the poll.
+     */
+    private fun hevStats(): Pair<Long, Long> {
+        val stats = runCatching { HevTunnel.TProxyGetStats() }.getOrNull()
+        if (stats == null || stats.size < 4) return 0L to 0L
+        return stats[1] to stats[3]
+    }
+
+    private fun startStatsPolling() {
+        statsJob?.cancel()
+        statsJob = scope.launch {
+            // Seed the baseline from the first hev read: the counters
+            // are CUMULATIVE since the tunnel started, so the first
+            // tick must not report the whole session as one second.
+            // (lastUp/lastDown were already reset to 0 on connect;
+            // this seed overwrites them with the live totals.)
+            val seed = hevStats()
+            lastUp = seed.first
+            lastDown = seed.second
+            var tick = 0
+            while (isActive && core?.isRunning == true) {
+                val (txBytes, rxBytes) = hevStats()
+                val upSpeed = (txBytes - lastUp).coerceAtLeast(0L)
+                val downSpeed = (rxBytes - lastDown).coerceAtLeast(0L)
+                lastUp = txBytes
+                lastDown = rxBytes
+                VpnManager.setState(VpnManager.VpnState.Connected(currentServerName, upSpeed, downSpeed))
+                // Data usage (v1.2.0): accumulate the per-second bytes
+                // into the session / today / total counters.
+                VpnManager.addTraffic(downSpeed, upSpeed)
+                // Data usage history (v1.4.0): the same per-second
+                // bytes into the per-day history for the Data Usage
+                // card (month + today + last 7 days). VpnManager's
+                // own counters above are untouched.
+                UsageHistory.record(applicationContext, downSpeed, upSpeed)
+                // Free-server daily limit (v1.2.3): when connected to
+                // a FREE server, count the seconds; at 2 hours/day the
+                // Backend limit is reached — stop the tunnel. The
+                // free-limit flag tells the UI why it stopped.
+                if (VpnManager.currentServer?.free == true) {
+                    if (VpnManager.addFreeSecond()) {
+                        stopTunnel(graceful = true)
+                    }
+                }
+                // Refresh the notification-bar status every 2s with the
+                // live speeds, like other VPN apps do.
+                tick++
+                if (tick % 2 == 0) {
+                    updateConnectedNotification(currentServerName, upSpeed, downSpeed)
+                }
+                delay(1000)
+            }
+        }
+    }
+
+    /** Kill switch: hold a blackhole TUN so traffic cannot leak when the core dies. */
+    private fun holdBlockingTun() {
+        try {
+            Builder()
+                .setSession("AIO HUB PSM — Blocked")
+                .setMtu(1500)
+                .addAddress(TUN_ADDRESS, 24)
+                .addRoute("0.0.0.0", 0)
+                .addRoute("::", 0)
+                .establish()
+                ?.let { tunFd = it }
+        } catch (e: Exception) {
+            AppLog.e("VpnService", "blocking tun failed", e)
+        }
+    }
+
+    private fun stopTunnel(graceful: Boolean) {
+        stopping = true
+        startJob?.cancel()
+        startJob = null
+        statsJob?.cancel()
+        statsJob = null
+        // Data usage (v1.2.0): persist the counters now, so the last
+        // seconds of this session are not lost if the app is killed.
+        VpnManager.flushUsage()
+        // Data usage history (v1.4.0): same — flush the per-day
+        // history so the card survives an app restart.
+        UsageHistory.flush(applicationContext)
+        // Free-server daily limit (v1.2.3): persist the free-time
+        // counter and report any pending seconds to the Backend.
+        VpnManager.flushFreeUsage()
+        // Stop hev first so it stops using the TUN fd, then close the
+        // fd ourselves — hev NEVER closes a caller-supplied fd (its
+        // tunnel_fini only closes fds it opened itself), so if we
+        // don't close it here the TUN stays up after Disconnect:
+        // the VPN icon stays and all traffic is blackholed (no
+        // internet) until the process dies. This was the disconnect bug.
+        if (hevOwnsFd) {
+            try { HevTunnel.TProxyStopService() } catch (_: Exception) { }
+            hevOwnsFd = false
+        }
+        tunRawFd?.let { fd ->
+            try { ParcelFileDescriptor.adoptFd(fd).close() } catch (_: Exception) { }
+            tunRawFd = null
+        }
+        try { core?.stop() } catch (_: Exception) { }
+        core = null
+        try { tunFd?.close() } catch (_: Exception) { }
+        tunFd = null
+        if (!graceful && killSwitchOn) {
+            holdBlockingTun()
+            VpnManager.setState(VpnManager.VpnState.Blocked)
+            startBlockingNotification()
+        } else {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            VpnManager.setState(VpnManager.VpnState.Disconnected)
+            // Refresh the displayed IP now the tunnel is down, so it
+            // shows the real IP again instead of the stale VPN one.
+            VpnManager.refreshIp()
+        }
+    }
+
+    override fun onDestroy() {
+        stopTunnel(graceful = true)
+        super.onDestroy()
+    }
+
+    override fun onRevoke() {
+        // The system (or another VPN app) took over — treat as a hard stop.
+        stopTunnel(graceful = false)
+        super.onRevoke()
+    }
+
+    // ---- Foreground notification -------------------------------------
+    // The notification is the VPN status in the notification bar, like
+    // other VPN apps: it shows Connecting / Connected + server + live
+    // speeds, and a Disconnect action that stops the tunnel.
+
+    private fun notificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+            if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+                manager.createNotificationChannel(
+                    NotificationChannel(CHANNEL_ID, "AIO HUB PSM VPN", NotificationManager.IMPORTANCE_LOW)
+                )
+            }
+        }
+    }
+
+    private fun openAppIntent(): PendingIntent {
+        val intent = Intent(this, MainActivity::class.java)
+        return PendingIntent.getActivity(
+            this, 0, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun disconnectPendingIntent(): PendingIntent {
+        val intent = Intent(this, AioVpnService::class.java).apply { action = ACTION_STOP }
+        return PendingIntent.getService(
+            this, 1, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun buildNotification(text: String): Notification {
+        notificationChannel()
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_vpn_key)
+            .setContentTitle("AIO HUB PSM")
+            .setContentText(text)
+            .setContentIntent(openAppIntent())
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .addAction(R.drawable.ic_vpn_key, getString(R.string.disconnect), disconnectPendingIntent())
+            .build()
+    }
+
+    /** Bytes per second -> "12.4 KB/s" / "1.2 MB/s" (same format as the Home screen). */
+    private fun formatSpeed(bytesPerSec: Long): String {
+        return when {
+            bytesPerSec < 1024 -> "$bytesPerSec B/s"
+            bytesPerSec < 1024 * 1024 -> String.format("%.1f KB/s", bytesPerSec / 1024.0)
+            else -> String.format("%.2f MB/s", bytesPerSec / 1024.0 / 1024.0)
+        }
+    }
+
+    private fun startForegroundWith(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIF_ID, notification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIF_ID, notification)
+        }
+    }
+
+    /** Called synchronously from onStartCommand — before any async work. */
+    private fun startForegroundConnecting(serverName: String) {
+        startForegroundWith(buildNotification("${getString(R.string.connecting)} — $serverName"))
+    }
+
+    private fun startForegroundNotification(serverName: String) {
+        startForegroundWith(buildNotification("${getString(R.string.connected)} — $serverName"))
+    }
+
+    /** Live status in the notification bar while connected (called from the stats poll). */
+    private fun updateConnectedNotification(serverName: String, upBytesPerSec: Long, downBytesPerSec: Long) {
+        if (!stopping) {
+            val text = "${getString(R.string.connected)} — $serverName • ↓ ${formatSpeed(downBytesPerSec)} ↑ ${formatSpeed(upBytesPerSec)}"
+            (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
+                .notify(NOTIF_ID, buildNotification(text))
+        }
+    }
+
+    private fun startBlockingNotification() {
+        startForegroundWith(buildNotification(getString(R.string.blocked)))
+    }
+
+    companion object {
+        const val ACTION_START = "com.aiohub.psm.vpn.START"
+        const val ACTION_STOP = "com.aiohub.psm.vpn.STOP"
+        const val EXTRA_LINK = "link"
+        const val EXTRA_SERVER_NAME = "server_name"
+        const val EXTRA_DNS = "dns"
+        const val EXTRA_EXCLUDED_APPS = "excluded_apps"
+        const val EXTRA_KILL_SWITCH = "kill_switch"
+        const val TUN_ADDRESS = "26.26.26.1"
+        private const val CHANNEL_ID = "aiohub_vpn"
+        private const val NOTIF_ID = 1001
+
+        fun startIntent(context: Context, server: ServerInfo, dns: List<String>, excludedApps: List<String>, killSwitch: Boolean): Intent =
+            Intent(context, AioVpnService::class.java).apply {
+                action = ACTION_START
+                putExtra(EXTRA_LINK, server.link)
+                putExtra(EXTRA_SERVER_NAME, server.name)
+                putStringArrayListExtra(EXTRA_DNS, ArrayList(dns))
+                putStringArrayListExtra(EXTRA_EXCLUDED_APPS, ArrayList(excludedApps))
+                putExtra(EXTRA_KILL_SWITCH, killSwitch)
+            }
+
+        fun stopIntent(context: Context): Intent =
+            Intent(context, AioVpnService::class.java).apply { action = ACTION_STOP }
+    }
+}
