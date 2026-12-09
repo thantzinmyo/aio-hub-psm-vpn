@@ -173,9 +173,17 @@ jobs:
           with zipfile.ZipFile(apk) as z:
               sos = [(i.filename, i.compress_type) for i in z.infolist() if i.filename.endswith('.so')]
               print(sos)
-              assert len(sos) == 6, f'expected 6 .so entries, got {len(sos)}'
+              # libbox + hev tunnel for all 3 ABIs (6 entries) must be
+              # present. Gradle also packages libandroidx.graphics.path.so
+              # x3 (Compose), which the manual build omits — that is
+              # fine, it just makes the total 9 instead of 6.
+              expected = {f'lib/{abi}/{lib}'
+                          for abi in ('arm64-v8a', 'armeabi-v7a', 'x86_64')
+                          for lib in ('libbox.so', 'libhev-socks5-tunnel.so')}
+              missing = expected - {f for f, _ in sos}
+              assert not missing, f'missing expected .so entries: {missing}'
               assert all(t == zipfile.ZIP_DEFLATED for _, t in sos), 'NOT all .so entries are deflate-compressed'
-          print('all 6 .so entries deflate-compressed')
+          print(f'all {len(sos)} .so entries deflate-compressed')
           PY
           "$ANDROID_HOME/build-tools/34.0.0/zipalign" -f -p 4 \
             app/build/outputs/apk/release/app-release-unsigned-packed.apk \
