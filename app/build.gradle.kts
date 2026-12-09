@@ -12,8 +12,8 @@ android {
         applicationId = "com.aiohub.psm.vpn"
         minSdk = 26
         targetSdk = 34
-        versionCode = 28
-        versionName = "1.4.2"
+        versionCode = 29
+        versionName = "1.4.3"
 
         // Only 64-bit + 32-bit ARM and x86_64: the sing-box core AAR ships these ABIs.
         ndk {
