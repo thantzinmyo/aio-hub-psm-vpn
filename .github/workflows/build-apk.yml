@@ -65,6 +65,9 @@ jobs:
         # The VPN core. Tags match the v1.4.1 manual-build AAR (verified
         # from the shipped AAR: WireGuard / Hysteria2 / TUIC / uTLS /
         # Clash API / naive present; gVisor / ECH absent).
+        # -checklinkname=0 is REQUIRED: sing-box uses //go:linkname
+        # to reach os.checkPidfdOnce, which Go 1.23+ rejects at
+        # link time without it (that killed run #4).
         env:
           ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/26.3.11579264
           GOTOOLCHAIN: local
@@ -89,6 +92,7 @@ jobs:
             -javapkg=io.nekohasekai -libname=box \
             -o "$GITHUB_WORKSPACE/app/libs/libbox.aar" \
             -tags with_quic,with_wireguard,with_utls,with_clash_api,with_naive_outbound \
+            -ldflags "-checklinkname=0 -X github.com/sagernet/sing-box/constant.Version=v1.14.8 -X internal/godebug.defaultGODEBUG=multipathtcp=0 -s -w -buildid=" \
             ./experimental/libbox
           ls -lh "$GITHUB_WORKSPACE/app/libs/libbox.aar"
           unzip -l "$GITHUB_WORKSPACE/app/libs/libbox.aar" | grep 'jni/.*libbox.so'
