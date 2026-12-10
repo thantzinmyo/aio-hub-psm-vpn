@@ -1358,7 +1358,7 @@ private fun CustomServerRow(
     }
 }
 
-/** Paste-one-key dialog (v1.3.0): a vless/vmess/ss/trojan/hysteria2/socks/http link, added to My Servers. */
+/** Paste-one-key dialog (v1.3.0): a vless/vmess/ss/trojan/socks/http link, added to My Servers. (hy2/tuic/wg links land on "unsupported".) */
 @Composable
 private fun AddKeyDialog(viewModel: MainViewModel, onDismiss: () -> Unit) {
     val context = LocalContext.current

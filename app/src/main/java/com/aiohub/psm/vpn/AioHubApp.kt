@@ -25,7 +25,7 @@ class AioHubApp : Application() {
         AppLog.init(this)
         // (v1.4.9) Connect-crash fix — MUST run before any core use:
         // copy geoip.dat + geosite.dat from APK assets into filesDir
-        // (the V2Ray core reads them from there on every Connect; a
+        // (the Xray core reads them from there on every Connect; a
         // fresh install has an empty filesDir and the missing files
         // used to kill the process — bugreport 2026-12-09, proven).
         com.aiohub.psm.vpn.vpn.GeoAssets.ensure(this)

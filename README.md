@@ -6,13 +6,13 @@ Android VPN app for AIO HUB PSM (Premium Service Myanmar). Kotlin + Jetpack Comp
 - Redeem Code — redeem a code bought from the Admin to unlock premium servers.
 - Settings — Language (Myanmar / English), Theme (Dark / Light / System), Theme Color, Auto Connect, Kill Switch, custom DNS, Split Tunnel.
 - Contact — Telegram Channel / Group / Admin.
-## Supported protocols
-- VMess
-- VLESS
+## Supported protocols (Xray core)
+- VMess (tcp/ws/grpc/xhttp/httpupgrade, TLS + uTLS fingerprint)
+- VLESS (tcp/ws/grpc/xhttp/httpupgrade, TLS + Reality + xtls-rprx-vision + uTLS fingerprint)
 - Trojan
 - Shadowsocks
-- Hysteria2
 - SOCKS
 - HTTP
+- Not supported (shown as "unsupported", never a crash): Hysteria2, TUIC, WireGuard, VLESS without TLS/Reality.
 ## Download
 Get the latest release from the Releases page (https://github.com/thantzinmyo/aio-hub-psm-vpn/releases).

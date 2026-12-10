@@ -54,10 +54,9 @@ object PingTester {
                         is ParsedServer.Trojan -> ping(parsed.address, parsed.port)
                         is ParsedServer.Socks -> ping(parsed.address, parsed.port)
                         is ParsedServer.Http -> ping(parsed.address, parsed.port)
-                        // Hysteria2 (v1.4.0) is UDP/QUIC-only: a TCP
-                        // connect cannot measure it, so it reports -1
-                        // (shown as "—") until a UDP/QUIC probe exists.
-                        is ParsedServer.Hysteria2 -> -1L
+                        // (Xray core: Hysteria2 no longer exists, so
+                        // no ParsedServer branch for it — hy2 links
+                        // parse to null and report -1 below.)
                         null -> -1L
                     }
                     server.name to ms

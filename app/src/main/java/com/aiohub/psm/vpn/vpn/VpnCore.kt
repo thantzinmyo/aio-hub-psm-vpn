@@ -12,45 +12,67 @@ import org.json.JSONObject
 import java.net.URI
 import java.net.URLDecoder
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 // =====================================================================
-// VPN core — V2Ray (v1.4.4 revert from sing-box).
+// VPN core — Xray (v1.5.0-xray-test; V2Ray core replaced 2026-12-10).
 //
-// The core is libv2ray.aar v5.56.0, downloaded from
-// https://github.com/2dust/AndroidLibV2rayLite/releases/tag/v5.56.0
-// (the version v1.4.0 shipped; upstream SHA-256
-// e553ff5a71140c96b7205e9d09b244481c8ef7827bb1376a29cdb04216600ec4,
-// patched SHA-256 cc70a84f197a4517ff00f232a6319fae2ef9a4ee1d9afeb01b8519adb6ab3448
-// — the patch strips the InnerClasses attribute from go/*.class with
-// ~/workspace/android/manual-build/tools/PatchGoSeq.java, the step
-// that made d8/R8 NPE on libv2ray's classes.jar).
-// Verified: its libgojni.so carries
-// "dep github.com/v2fly/v2ray-core/v5 v5.56.0", the same module line
-// as the v1.4.0 APK's libgojni.so.
+// The core is libv2ray.aar v26.12.2, downloaded from
+// https://github.com/2dust/AndroidLibXrayLite/releases/tag/v26.12.2
+// (upstream SHA-256
+// dbee918663f4f84d647de39858a0432af0d0f06de8df52145fe4c60e5fd2d9c2,
+// 62,046,820 bytes — the file is stored SPLIT as
+// app/libs/libv2ray.aar.part00/01/02, same as the old V2Ray AAR,
+// because GitHub's Git Data API rejects a single 62 MB blob).
+// Same AAR filename (libv2ray.aar) and same Java package (libv2ray)
+// as before, so only this file changes. go.mod pins
+// xtls/xray-core v1.260327.1-0.20261109052709-676eaf66f8f0, Go 1.27.
+// Verified: its libgojni.so carries Xray-core module strings and
+// the arm64 .so has realitySettings / xtls-rprx-vision / splithttp /
+// xhttp / wireguard hits and ZERO hysteria2 / tuic hits.
 //
-// Java API (verified with javap against the AAR — the NEW
-// CoreController API, NOT the old V2RayPoint API from the Nov 9
-// snapshot):
+// Java API (verified with javap against the AAR + the sources jar):
 //   Libv2ray.initCoreEnv(String envPath, String xudpKey)
 //   Libv2ray.newCoreController(CoreCallbackHandler)
 //   Libv2ray.checkVersionX()
-//   CoreController.startLoop(String configJson) / stopLoop()
-//   CoreController.queryStats(String tag, String name) / getIsRunning()
+//   CoreController.startLoop(String configContent, int tunFd)
+//   CoreController.stopLoop() / getIsRunning()
+//   CoreController.queryAllOutboundTrafficStats() -> String
 //   CoreCallbackHandler { long startup(); long shutdown();
 //                         long onEmitStatus(long, String); }
-// initCoreEnv(envPath, "") sets v2ray.location.asset/cert to
-// envPath (the app's files dir); the core's file reader falls back
-// to the APK's assets/ for geoip.dat / geosite.dat when they are
-// not on disk — BUT that fallback needs a registered JVM, and this
-// app never registered one, so on a fresh install (empty filesDir)
+// startLoop's int is a TUN file descriptor (Go sets env xray.tun.fd;
+// Xray only reads it when a TUN inbound is configured). This app
+// keeps the hev-socks5-tunnel and NEVER configures a TUN inbound,
+// so -1 (clearly-invalid fd = no TUN) is passed. Do NOT wire
+// Xray's TUN mode.
+// queryStats(tag, name) does NOT exist in this AAR. Its
+// replacement queryAllOutboundTrafficStats() returns one line
+// "tag,direction,value;tag,direction,value;" AND RESETS the
+// counters on read ("" when stats are not initialized). The
+// uplinkBytes()/downlinkBytes() below therefore parse the
+// "proxy,uplink,N" / "proxy,downlink,N" entries and ACCUMULATE the
+// deltas into running totals (AtomicLong) — a naive "return the
+// latest value" would under-report after every read. Totals reset
+// on start()/stop() (usage is per session, as before).
+//
+// initCoreEnv(envPath, "") sets the asset/cert paths to envPath
+// (the app's files dir); the core's file reader falls back to the
+// APK's assets/ for geoip.dat / geosite.dat when they are not on
+// disk — BUT that fallback needs a registered JVM, and this app
+// never registered one, so on a fresh install (empty filesDir)
 // the fallback hit Go log.Fatalf("asset: no current JVM") and the
-// process exited(1) on every Connect (bugreport 2026-12-09, proven).
-// FIX (v1.4.9): GeoAssets.ensure() copies both .dat files from
-// assets/ into filesDir at startup, BEFORE initCoreEnv, so the disk
-// read always succeeds and the broken fallback is never reached.
-// go.Seq.setContext() is also called once at startup (AioHubApp)
-// as belt-and-braces, so the fallback would work even if a file
-// were ever missing again.
+// process exited(1) on every Connect (bugreport 2026-12-09, proven
+// on the V2Ray core; the Xray core is built on the same gomobile
+// bridge, so the same rule applies).
+// FIX (v1.4.9, kept): GeoAssets.ensure() copies both .dat files
+// from assets/ into filesDir at startup, BEFORE initCoreEnv, so the
+// disk read always succeeds and the broken fallback is never
+// reached. go.Seq.setContext() is also called once at startup
+// (AioHubApp) as belt-and-braces, so the fallback would work even
+// if a file were ever missing again. The .dat files in
+// app/src/main/assets/ are the ones from THIS AAR (geoip.dat
+// 16,676,025 B, geosite.dat 11,682,985 B — newer than the V2Ray
+// AAR's), copied at swap time.
 //
 // The core runs a local SOCKS inbound on 127.0.0.1:10808 — the ONE
 // unified SOCKS port (hev-socks5-tunnel, refreshIp and the API proxy
@@ -63,37 +85,51 @@ import java.util.concurrent.atomic.AtomicBoolean
 //
 // Config format: the v4 JSON format (serial.LoadJSONConfig) — the
 // loader startLoop uses. Every outbound below was verified against
-// the v2ray-core v5.56.0 source (infra/conf/v4/*).
+// the Xray-core source at the pinned commit 676eaf66f8f0
+// (infra/conf/transport_internet.go, transport_security.go,
+// transport_method.go, vless.go, xray.go, tls.go).
 //
 // SUPPORTED outbounds (this build):
-//   VMess (tcp/ws/grpc, TLS), VLESS (tcp/ws/grpc, TLS + alpn +
-//   xtls-rprx-vision flow), Trojan (TLS), Shadowsocks (any method),
-//   SOCKS (v5, user/pass or none), HTTP (user/pass or none),
-//   Hysteria2 (password auth, TLS + alpn h3 + pinSHA256 +
-//   congestion bbr with up/down Mbps + UDP extension).
+//   VMess (tcp/ws/grpc/xhttp/httpupgrade, TLS + uTLS fingerprint),
+//   VLESS (tcp/ws/grpc/xhttp/httpupgrade, TLS + alpn + xtls-rprx-vision
+//   flow + REALITY security + uTLS fingerprint),
+//   Trojan (TLS), Shadowsocks (any method),
+//   SOCKS (v5, user/pass or none), HTTP (user/pass or none).
 //
 // NOT supported — the core genuinely cannot do these through its
 // v4 JSON loader, so the links are refused at import (parse
 // returns null, isUnsupportedProtocol() tells the UI why) and an
 // already-saved server of one of these shows "unsupported" instead
 // of crashing:
-//   * TUIC — no TUIC outbound exists in v2ray-core at all.
-//   * WireGuard — the outbound exists in the proto but the v4 JSON
-//     loader has no builder for it (only a "wireguard" TCP header
-//     authenticator, which is unrelated).
-//   * VLESS Reality (security=reality) — no reality in v2ray-core.
-//   * VLESS/VMess xhttp / httpupgrade transport — the httpupgrade
-//     transport EXISTS in the core, but the v4 StreamConfig has no
-//     httpupgradeSettings field and TransportProtocol.Build() has
-//     no "httpupgrade" case, so a v4 config naming it fails the
-//     whole config build ("unknown transport protocol"). Mapping
-//     it to ws would be the wrong wire protocol, so it is refused.
-//   * Hysteria2 obfs=salamander — the hy2 transport Config has no
-//     obfs field. Hysteria2 port hopping (mport) is likewise not
-//     expressible — the main port is used, mport is ignored.
-//   * uTLS fingerprint (?fp=) — the v4 TLS config has no
-//     fingerprint field; the value is dropped and the connection
-//     still works without it.
+//   * Hysteria2 — REGRESSION vs v1.5.0: Xray-core has NO hysteria2
+//     outbound at all ("hysteria2" appears only in one test file).
+//     Only Hysteria v1 exists (proxy/hysteria + transport salamander
+//     obfs — a different protocol, not Hy2). Every hy2:// /
+//     hysteria2:// link is refused now.
+//   * TUIC — zero hits in the whole Xray-core tree.
+//   * WireGuard — the outbound EXISTS and, unlike V2Fly, the v4
+//     loader HAS a wireguard builder (infra/conf/xray.go) — so it
+//     is technically addable. NOT implemented: there is no standard
+//     share-link format (wg:// is ad-hoc) and no feed server uses
+//     it. Refused, do not invent a format.
+//   * VLESS security=none — Xray's validateOutboundTransportSecurity
+//     (infra/conf/xray.go) prohibits a VLESS outbound without TLS
+//     or other encryption to any public host, so the whole config
+//     build fails. Refused at import (a private-IP host would pass
+//     the check, but no feed server is one).
+//   * VLESS Reality on a non-tcp/xhttp/grpc transport (e.g. ws) —
+//     REALITY only supports RAW, XHTTP and gRPC (transport_security.go
+//     Build errors otherwise). Refused at import. Reality without a
+//     public key (?pbk=) is likewise refused.
+//   * Hysteria2 obfs=salamander — moot: all Hy2 is refused (above).
+//   * uTLS fingerprint (?fp=) values the core does not know — the
+//     v4 TLS config errors on an unknown "fingerprint", so only
+//     values in the verified whitelist (see validFingerprint) are
+//     emitted; anything else is dropped and the connection still
+//     works (core default = Chrome).
+//   * flow + security=none — covered by the VLESS security=none
+//     refusal above (xtls-rprx-vision without TLS/Reality is a
+//     contradictory config).
 // =====================================================================
 
 
@@ -101,7 +137,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 sealed class ParsedServer {
     data class Vmess(
         val address: String, val port: Int, val uuid: String, val alterId: Int,
-        val network: String, val host: String, val path: String, val tls: String
+        val network: String, val host: String, val path: String, val tls: String,
+        /** uTLS fingerprint ("fp" in the VMess JSON, if present) — only
+         * whitelisted values are emitted (see validFingerprint). */
+        val fingerprint: String
     ) : ParsedServer()
 
     data class Shadowsocks(
@@ -113,15 +152,17 @@ sealed class ParsedServer {
     ) : ParsedServer()
 
     /**
-     * VLESS (v1.3.0 — user-added keys / subscriptions). Transports:
-     * "tcp" (plain or TLS), "ws" and "grpc". Reality
-     * ("security=reality") is NOT supported — those links are
-     * refused at add time (parseVless returns null). xhttp /
-     * httpupgrade is NOT supported either (the v2ray-core v4 JSON
-     * loader cannot express the httpupgrade transport — see the
-     * header comment), so those links are refused too.
-     * ?fp= (uTLS fingerprint) is dropped by the builder — the v4
-     * TLS config has no fingerprint field.
+     * VLESS (v1.3.0 — user-added keys / subscriptions; Xray core
+     * v1.5.0-xray-test). Transports: "tcp" (plain or TLS), "ws",
+     * "grpc", "xhttp" and "httpupgrade". security is "tls",
+     * "reality" or "none" — but "none" is refused at import (Xray
+     * prohibits a VLESS outbound without TLS/Reality to a public
+     * host, so parseVless returns null for it).
+     * Reality (?security=reality) carries publicKey (?pbk=),
+     * shortId (?sid=) and spiderX (always "/" — the core default).
+     * ?fp= (uTLS fingerprint) is emitted only when whitelisted
+     * (see validFingerprint); an unknown value is dropped, never
+     * invented.
      */
     data class Vless(
         val address: String, val port: Int, val uuid: String,
@@ -129,29 +170,8 @@ sealed class ParsedServer {
         val security: String,
         val sni: String, val fingerprint: String, val alpn: List<String>,
         val host: String, val path: String,
-        val serviceName: String, val authority: String, val flow: String
-    ) : ParsedServer()
-
-    /**
-     * Hysteria2 (v1.4.4 — V2Ray core). Link form:
-     * `hysteria2://<password>@<host>:<port>/?sni=..&obfs=salamander
-     * &obfs-password=..&insecure=1&pinSHA256=..&mport=20000-30000
-     * &upmbps=100&downmbps=100&alpn=h3#name` (`hy2://` is the same).
-     * The userinfo is the whole password: Hysteria2's userpass auth
-     * (`user:password`) is NOT a separate mode, the docs say to fill
-     * the `user:password` combination in as the password, so no
-     * split is done here.
-     * `obfs=salamander` links are REFUSED (parse returns null) —
-     * the v2ray-core hy2 transport has no obfs field.
-     * `mport` (port hopping range) is parsed but IGNORED by the
-     * builder — the core has no port hopping; the main port is used.
-     */
-    data class Hysteria2(
-        val address: String, val port: Int, val password: String,
-        val sni: String, val insecure: Boolean,
-        val obfsType: String, val obfsPassword: String,
-        val pinSHA256: String, val serverPorts: List<String>,
-        val upMbps: Int, val downMbps: Int, val alpn: List<String>
+        val serviceName: String, val authority: String, val flow: String,
+        val publicKey: String, val shortId: String, val spiderX: String
     ) : ParsedServer()
 
     /**
@@ -204,47 +224,54 @@ object ServerLinkParser {
             raw.startsWith("ss://") -> parseSs(raw.removePrefix("ss://"))
             raw.startsWith("trojan://") || raw.startsWith("vtrojan://") ->
                 parseTrojan(raw.substringAfter("://"))
-            raw.startsWith("hysteria2://") || raw.startsWith("hy2://") ->
-                parseHysteria2(raw.substringAfter("://"))
+            // hysteria2://, hy2:// — Xray-core has NO hysteria2
+            // outbound (regression vs v1.5.0); refused, see
+            // isUnsupportedProtocol.
             raw.startsWith("socks://") || raw.startsWith("socks5://") ->
                 parseSocks(raw.substringAfter("://"))
             raw.startsWith("http://") -> parseHttp(raw.removePrefix("http://"))
-            // tuic://, wireguard://, wg:// — no such outbound in the
-            // v2ray-core v4 loader; refused (see isUnsupportedProtocol).
+            // tuic://, wireguard://, wg:// — refused (see
+            // isUnsupportedProtocol).
             else -> null
         }
     }
 
     /**
-     * True when the link names a protocol the V2Ray core genuinely
-     * cannot do (as opposed to a malformed link): TUIC, WireGuard,
-     * VLESS Reality, VLESS/VMess xhttp/httpupgrade, Hysteria2 with
-     * obfs. The UI uses this to show "unsupported" instead of
+     * True when the link names a protocol the Xray core genuinely
+     * cannot do (as opposed to a malformed link): Hysteria2 (no hy2
+     * outbound in Xray-core at all), TUIC, WireGuard, VLESS
+     * security=none (Xray prohibits it to public hosts), VLESS
+     * Reality on a non-tcp/xhttp/grpc transport or without a public
+     * key. The UI uses this to show "unsupported" instead of
      * "invalid key".
      */
     fun isUnsupportedProtocol(link: String): Boolean {
         val raw = link.trim()
         return when {
             raw.startsWith("tuic://") ||
-                raw.startsWith("wireguard://") || raw.startsWith("wg://") -> true
+                raw.startsWith("wireguard://") || raw.startsWith("wg://") ||
+                raw.startsWith("hysteria2://") || raw.startsWith("hy2://") -> true
             raw.startsWith("vless://") -> {
                 try {
                     val uri = URI(raw)
                     val params = queryParams(uri)
-                    params["security"]?.lowercase() == "reality" ||
-                        params["type"]?.lowercase() in listOf("xhttp", "httpupgrade")
-                } catch (_: Exception) { false }
-            }
-            raw.startsWith("vmess://") -> {
-                try {
-                    val json = JSONObject(decodeBase64Text(raw.removePrefix("vmess://")) ?: return false)
-                    json.optString("net", "tcp").lowercase() in listOf("xhttp", "httpupgrade")
-                } catch (_: Exception) { false }
-            }
-            raw.startsWith("hysteria2://") || raw.startsWith("hy2://") -> {
-                try {
-                    val uri = URI("hysteria2://" + raw.substringAfter("://"))
-                    queryParams(uri)["obfs"]?.lowercase() == "salamander"
+                    val security = params["security"]?.lowercase().orEmpty()
+                    when {
+                        // Xray validateOutboundTransportSecurity:
+                        // VLESS without TLS/Reality to a public host
+                        // fails the whole config build.
+                        security == "none" -> true
+                        security == "reality" -> {
+                            val type = params["type"]?.lowercase().orEmpty()
+                            val networkOk = type.isBlank() || type == "tcp" ||
+                                type == "xhttp" || type == "splithttp" || type == "grpc"
+                            // Reality needs a public key, and only
+                            // tcp/xhttp/grpc transports (REALITY only
+                            // supports RAW, XHTTP and gRPC).
+                            params["pbk"].isNullOrBlank() || !networkOk
+                        }
+                        else -> false
+                    }
                 } catch (_: Exception) { false }
             }
             else -> false
@@ -258,47 +285,6 @@ object ServerLinkParser {
             val kv = it.split("=", limit = 2)
             if (kv.size == 2) URLDecoder.decode(kv[0], "UTF-8") to URLDecoder.decode(kv[1], "UTF-8") else null
         }.toMap()
-    }
-
-    private fun paramBool(params: Map<String, String>, vararg names: String): Boolean =
-        names.any { params[it]?.lowercase() in listOf("1", "true", "yes") }
-
-    private fun parseHysteria2(rest: String): ParsedServer.Hysteria2? {
-        return try {
-            val uri = URI("hysteria2://" + rest)
-            val password = uri.userInfo?.takeIf { it.isNotBlank() } ?: return null
-            val host = uri.host ?: return null
-            val port = if (uri.port > 0) uri.port else 443
-            val params = queryParams(uri)
-            // obfs=salamander cannot be expressed in the v2ray-core
-            // hy2 transport — refuse the link (unsupported, not invalid).
-            if (params["obfs"]?.lowercase() == "salamander") return null
-            // Port hopping: mport=20000-30000 is parsed but IGNORED
-            // by the builder (the core has no port hopping).
-            val serverPorts = params["mport"]?.takeIf { it.isNotBlank() }?.let { range ->
-                val parts = range.split("-").map { it.trim() }
-                if (parts.size == 2 && parts[0].toIntOrNull() != null && parts[1].toIntOrNull() != null) {
-                    listOf("${parts[0]}:${parts[1]}")
-                } else emptyList()
-            } ?: emptyList()
-            ParsedServer.Hysteria2(
-                address = host,
-                port = port,
-                password = password,
-                sni = params["sni"]?.takeIf { it.isNotBlank() } ?: host,
-                insecure = paramBool(params, "insecure", "allow_insecure", "allowInsecure"),
-                obfsType = params["obfs"]?.lowercase().orEmpty().takeIf { it == "salamander" } ?: "",
-                obfsPassword = params["obfs-password"] ?: params["obfsPassword"] ?: "",
-                pinSHA256 = params["pinSHA256"] ?: "",
-                serverPorts = serverPorts,
-                upMbps = params["upmbps"]?.toIntOrNull() ?: 0,
-                downMbps = params["downmbps"]?.toIntOrNull() ?: 0,
-                alpn = params["alpn"]?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
-            )
-        } catch (e: Exception) {
-            AppLog.e("LinkParser", "bad hysteria2 link")
-            null
-        }
     }
 
     private fun parseSocks(rest: String): ParsedServer.Socks? {
@@ -336,10 +322,11 @@ object ServerLinkParser {
     private fun parseVmess(b64: String): ParsedServer.Vmess? {
         return try {
             val json = JSONObject(decodeBase64Text(b64) ?: return null)
-            // xhttp / httpupgrade cannot be expressed in the v4 JSON
-            // loader — refuse the link (unsupported, not invalid).
+            // xhttp / httpupgrade ARE supported by the Xray core
+            // (network "xhttp" -> splithttp, "httpupgrade") — the
+            // v4 loader accepts both; the network clamp in
+            // vmessOutbound passes them through.
             val net = json.optString("net", "tcp").ifBlank { "tcp" }.lowercase()
-            if (net == "xhttp" || net == "httpupgrade") return null
             ParsedServer.Vmess(
                 address = json.optString("add"),
                 port = json.optInt("port", 443),
@@ -348,7 +335,8 @@ object ServerLinkParser {
                 network = net,
                 host = json.optString("host"),
                 path = json.optString("path"),
-                tls = json.optString("tls", "none").ifBlank { "none" }
+                tls = json.optString("tls", "none").ifBlank { "none" },
+                fingerprint = json.optString("fp")
             )
         } catch (e: Exception) {
             AppLog.e("LinkParser", "bad vmess link")
@@ -422,23 +410,27 @@ object ServerLinkParser {
                 val kv = it.split("=", limit = 2)
                 if (kv.size == 2) URLDecoder.decode(kv[0], "UTF-8") to URLDecoder.decode(kv[1], "UTF-8") else null
             }.toMap()
-            // Reality needs a public key + short id and a different
-            // handshake — not supported; refuse the link so the user
-            // gets a clear "not supported" error instead of a broken
-            // tunnel.
+            // Reality (security=reality) IS supported by the Xray
+            // core — but it needs a public key (?pbk=) and only runs
+            // on tcp / xhttp / grpc (REALITY only supports RAW, XHTTP
+            // and gRPC). Refuse the link when either is missing so
+            // the user gets "unsupported" instead of a broken tunnel.
             val security = params["security"]?.lowercase().orEmpty()
-            if (security == "reality") return null
-            // "xhttp" (the name panels use) is v2ray-core's
-            // "httpupgrade" transport — but the v4 JSON loader cannot
-            // express it (no httpupgradeSettings field, no
-            // "httpupgrade" case in TransportProtocol.Build()), so
-            // refuse the link instead of mapping it to ws (which
-            // would be the wrong wire protocol).
             val type = params["type"]?.lowercase().orEmpty()
-            if (type == "xhttp" || type == "httpupgrade") return null
+            if (security == "reality") {
+                val networkOk = type.isBlank() || type == "tcp" ||
+                    type == "xhttp" || type == "splithttp" || type == "grpc"
+                if (params["pbk"].isNullOrBlank() || !networkOk) return null
+            }
+            // VLESS without TLS/Reality is prohibited by Xray to any
+            // public host (validateOutboundTransportSecurity fails
+            // the whole config build) — refuse at import.
+            if (security == "none") return null
             val network = when (type) {
                 "ws" -> "ws"
                 "grpc" -> "grpc"
+                "xhttp", "splithttp" -> "xhttp"
+                "httpupgrade" -> "httpupgrade"
                 else -> "tcp"
             }
             ParsedServer.Vless(
@@ -446,7 +438,7 @@ object ServerLinkParser {
                 port = port,
                 uuid = uuid,
                 network = network,
-                security = if (security == "none") "none" else "tls",
+                security = if (security == "reality") "reality" else "tls",
                 sni = params["sni"]?.takeIf { it.isNotBlank() } ?: host,
                 fingerprint = params["fp"] ?: "",
                 alpn = params["alpn"]?.split(",")?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList(),
@@ -454,7 +446,10 @@ object ServerLinkParser {
                 path = params["path"] ?: "",
                 serviceName = params["serviceName"] ?: "",
                 authority = params["authority"] ?: "",
-                flow = params["flow"] ?: ""
+                flow = params["flow"] ?: "",
+                publicKey = params["pbk"] ?: "",
+                shortId = params["sid"] ?: "",
+                spiderX = "/"
             )
         } catch (e: Exception) {
             AppLog.e("LinkParser", "bad vless link")
@@ -463,8 +458,8 @@ object ServerLinkParser {
     }
 }
 
-// ---- Geo data files (v1.4.9 crash fix) ---------------------------
-// The V2Ray config's geoip:private / geosite:private routing rules
+// ---- Geo data files (v1.4.9 crash fix, kept for Xray) --------
+// The Xray config's geoip:private / geosite:private routing rules
 // make core.New load geoip.dat + geosite.dat on EVERY Connect. The
 // files ship in the APK's assets/ but the core reads them from the
 // files dir (initCoreEnv envPath). Before v1.4.9 the app never copied
@@ -514,14 +509,13 @@ object GeoAssets {
 object V2RayConfigBuilder {
     const val SOCKS_PORT = 10808
 
-    /** Build the V2Ray (v4 JSON) config for one parsed server. */
+    /** Build the Xray (v4 JSON) config for one parsed server. */
     fun build(server: ParsedServer, dnsServers: List<String>): String {
         val outbound = when (server) {
             is ParsedServer.Vmess -> vmessOutbound(server)
             is ParsedServer.Shadowsocks -> ssOutbound(server)
             is ParsedServer.Trojan -> trojanOutbound(server)
             is ParsedServer.Vless -> vlessOutbound(server)
-            is ParsedServer.Hysteria2 -> hysteria2Outbound(server)
             is ParsedServer.Socks -> socksOutbound(server)
             is ParsedServer.Http -> httpOutbound(server)
         }
@@ -576,20 +570,69 @@ object V2RayConfigBuilder {
         put("concurrency", 8)
     }
 
-    private fun tlsSettings(serverName: String, alpn: List<String> = emptyList(), allowInsecure: Boolean = false, pinSHA256: String = ""): JSONObject =
+    /**
+     * uTLS fingerprints the Xray v4 TLS/REALITY configs accept,
+     * verified against transport/internet/tls/tls.go at the pinned
+     * commit (PresetFingerprints + ModernFingerprints +
+     * OtherFingerprints). The loader ERRORS on an unknown
+     * "fingerprint" and fails the whole config, so anything not in
+     * this set is dropped (never emitted, never invented) and the
+     * connection still works on the core default (Chrome).
+     * "random" and "unsafe" are nil in the preset map (unknown to
+     * GetFingerprint) and are NOT in this set. "hellogolang" is a
+     * known TLS fingerprint but REALITYConfig.Build rejects it
+     * outright, so forReality=true excludes it too.
+     */
+    private val KNOWN_FINGERPRINTS = setOf(
+        "chrome", "firefox", "safari", "ios", "android", "edge",
+        "360", "qq", "randomized", "randomizednoalpn",
+        "hellofirefox_120", "hellofirefox_148",
+        "hellochrome_120", "hellochrome_131", "hellochrome_133",
+        "hellochrome_155", "helloios_13", "helloios_14",
+        "helloedge_106", "hellosafari_26_3", "hello360_11_0",
+        "helloqq_11_1",
+        "hellogolang", "hellorandomized", "hellorandomizedalpn",
+        "hellorandomizednoalpn", "hellofirefox_auto",
+        "hellofirefox_55", "hellofirefox_56", "hellofirefox_63",
+        "hellofirefox_65", "hellofirefox_99", "hellofirefox_102",
+        "hellofirefox_105", "hellochrome_auto", "hellochrome_58",
+        "hellochrome_62", "hellochrome_70", "hellochrome_72",
+        "hellochrome_83", "hellochrome_87", "hellochrome_96",
+        "hellochrome_100", "hellochrome_102",
+        "hellochrome_106_shuffle", "helloios_auto", "helloios_11_1",
+        "helloios_12_1", "helloandroid_11_okhttp", "helloedge_85",
+        "helloedge_auto", "hellosafari_16_0", "hellosafari_auto",
+        "hello360_auto", "hello360_7_5", "helloqq_auto",
+        "hellochrome_100_psk", "hellochrome_112_psk_shuf",
+        "hellochrome_114_padding_psk_shuf", "hellochrome_115_pq",
+        "hellochrome_115_pq_psk", "hellochrome_120_pq"
+    )
+
+    /** Lowercased fingerprint if the core knows it, else null (drop). */
+    fun validFingerprint(fp: String, forReality: Boolean = false): String? {
+        val v = fp.trim().lowercase()
+        if (v.isEmpty() || v !in KNOWN_FINGERPRINTS) return null
+        if (forReality && v == "hellogolang") return null
+        return v
+    }
+
+    private fun tlsSettings(
+        serverName: String,
+        alpn: List<String> = emptyList(),
+        fingerprint: String = ""
+    ): JSONObject =
         JSONObject().apply {
             put("serverName", serverName)
-            put("allowInsecure", allowInsecure)
             if (alpn.isNotEmpty()) {
                 put("alpn", JSONArray().apply { alpn.forEach { put(it) } })
             }
-            // Pinned peer certificate chain (Hysteria2 pinSHA256):
-            // the v4 TLS config DOES carry this field.
-            if (pinSHA256.isNotBlank()) {
-                put("pinnedPeerCertificateChainSha256", JSONArray().put(pinSHA256))
-            }
-            // NOTE: no uTLS fingerprint field exists in the v4 TLS
-            // config — a VLESS ?fp= value is dropped, not emitted.
+            // uTLS fingerprint — emitted ONLY when the core knows
+            // the value (an unknown one fails the whole config).
+            // NOTE: Xray REMOVED "allowInsecure" (Build errors when
+            // true), so it is never emitted; pinning uses
+            // "pinnedPeerCertSha256" instead, but no remaining
+            // outbound needs it (it was Hysteria2-only).
+            validFingerprint(fingerprint)?.let { put("fingerprint", it) }
         }
 
     private fun streamSettings(
@@ -598,11 +641,12 @@ object V2RayConfigBuilder {
         tls: JSONObject?,
         wsHost: String = "", wsPath: String = "",
         grpcServiceName: String = "",
-        hy2: JSONObject? = null
+        reality: JSONObject? = null
     ): JSONObject = JSONObject().apply {
         put("network", network)
         put("security", security)
         if (tls != null) put("tlsSettings", tls)
+        if (reality != null) put("realitySettings", reality)
         if (network == "ws") {
             put("wsSettings", JSONObject().apply {
                 put("path", wsPath.ifBlank { "/" })
@@ -614,11 +658,27 @@ object V2RayConfigBuilder {
                 put("serviceName", grpcServiceName)
             })
         }
-        if (hy2 != null) put("hy2Settings", hy2)
+        if (network == "xhttp") {
+            // SplitHTTPConfig (infra/conf/transport_method.go):
+            // host/path/mode; mode "" defaults to "auto" in the
+            // core, "auto" is emitted explicitly.
+            put("xhttpSettings", JSONObject().apply {
+                put("host", wsHost)
+                put("path", wsPath.ifBlank { "/" })
+                put("mode", "auto")
+            })
+        }
+        if (network == "httpupgrade") {
+            // HttpUpgradeConfig: host/path (+ optional headers).
+            put("httpupgradeSettings", JSONObject().apply {
+                put("host", wsHost)
+                put("path", wsPath.ifBlank { "/" })
+            })
+        }
     }
 
     private fun vmessOutbound(s: ParsedServer.Vmess): JSONObject {
-        val network = if (s.network in listOf("tcp", "ws", "grpc")) s.network else "tcp"
+        val network = if (s.network in listOf("tcp", "ws", "grpc", "xhttp", "httpupgrade")) s.network else "tcp"
         val tls = s.tls.equals("tls", ignoreCase = true)
         return JSONObject().apply {
             put("protocol", "vmess")
@@ -634,7 +694,7 @@ object V2RayConfigBuilder {
             put("streamSettings", streamSettings(
                 network = network,
                 security = if (tls) "tls" else "none",
-                tls = if (tls) tlsSettings(s.host.ifBlank { s.address }) else null,
+                tls = if (tls) tlsSettings(s.host.ifBlank { s.address }, fingerprint = s.fingerprint) else null,
                 wsHost = s.host.ifBlank { s.address },
                 wsPath = s.path
             ))
@@ -678,16 +738,29 @@ object V2RayConfigBuilder {
 
     private fun vlessOutbound(s: ParsedServer.Vless): JSONObject {
         val tls = s.security.equals("tls", ignoreCase = true)
+        val reality = s.security.equals("reality", ignoreCase = true)
         val user = JSONObject().apply {
             put("id", s.uuid)
             // The v4 VLESS account REQUIRES encryption "none".
             put("encryption", "none")
             if (s.flow.isNotBlank()) put("flow", s.flow)
         }
-        // (v1.4.5) xtls-rprx-vision does NOT support mux — the core
-        // rejects a vision outbound carrying a mux block, so the
+        // (v1.4.5, kept) xtls-rprx-vision does NOT support mux — the
+        // core rejects a vision outbound carrying a mux block, so the
         // connect fails with "core_start". Omit mux for vision.
         val useMux = !s.flow.equals("xtls-rprx-vision", ignoreCase = true)
+        // REALITYConfig client fields (infra/conf/transport_security.go):
+        // show, fingerprint (known value only — an unknown one fails
+        // the config build), serverName, publicKey, shortId, spiderX.
+        // The parser guarantees a non-blank publicKey for reality.
+        val realitySettings = if (reality) JSONObject().apply {
+            put("show", false)
+            validFingerprint(s.fingerprint, forReality = true)?.let { put("fingerprint", it) }
+            put("serverName", s.sni.ifBlank { s.address })
+            put("publicKey", s.publicKey)
+            put("shortId", s.shortId)
+            put("spiderX", s.spiderX.ifBlank { "/" })
+        } else null
         return JSONObject().apply {
             put("protocol", "vless")
             put("settings", JSONObject().put("vnext", JSONArray().put(JSONObject().apply {
@@ -697,49 +770,18 @@ object V2RayConfigBuilder {
             })))
             put("streamSettings", streamSettings(
                 network = s.network,
-                security = if (tls) "tls" else "none",
-                tls = if (tls) tlsSettings(s.sni.ifBlank { s.address }, s.alpn) else null,
+                security = when {
+                    tls -> "tls"
+                    reality -> "reality"
+                    else -> "none"
+                },
+                tls = if (tls) tlsSettings(s.sni.ifBlank { s.address }, s.alpn, fingerprint = s.fingerprint) else null,
                 wsHost = s.host.ifBlank { s.address },
                 wsPath = s.path,
-                grpcServiceName = s.serviceName
+                grpcServiceName = s.serviceName,
+                reality = realitySettings
             ))
             if (useMux) put("mux", muxBlock())
-            put("tag", "proxy")
-        }
-    }
-
-    private fun hysteria2Outbound(s: ParsedServer.Hysteria2): JSONObject {
-        // The v4 Hysteria2 settings carry ONLY the server list — the
-        // password lives in the hy2 transport settings (see header).
-        // TLS is REQUIRED by the Hysteria2 spec.
-        val hy2 = JSONObject().apply {
-            put("password", s.password)
-            if (s.upMbps > 0 || s.downMbps > 0) {
-                put("congestion", JSONObject().apply {
-                    put("type", "bbr")
-                    put("up_mbps", s.upMbps)
-                    put("down_mbps", s.downMbps)
-                })
-            }
-            put("use_udp_extension", true)
-        }
-        return JSONObject().apply {
-            put("protocol", "hysteria2")
-            put("settings", JSONObject().put("servers", JSONArray().put(JSONObject().apply {
-                put("address", s.address)
-                put("port", s.port)
-            })))
-            put("streamSettings", streamSettings(
-                network = "hysteria2",
-                security = "tls",
-                tls = tlsSettings(
-                    serverName = s.sni.ifBlank { s.address },
-                    alpn = s.alpn.ifEmpty { listOf("h3") },
-                    allowInsecure = s.insecure,
-                    pinSHA256 = s.pinSHA256
-                ),
-                hy2 = hy2
-            ))
             put("tag", "proxy")
         }
     }
@@ -789,7 +831,7 @@ object V2RayConfigBuilder {
 // ---- Core bridge ----------------------------------------------------
 
 interface VpnCore {
-    /** Start the core with a V2Ray JSON config. Returns false on failure. */
+    /** Start the core with an Xray JSON config. Returns false on failure. */
     fun start(configJson: String): Boolean
     fun stop()
     val isRunning: Boolean
@@ -819,13 +861,22 @@ private class V2RayCallbackHandler : CoreCallbackHandler {
 }
 
 /**
- * libv2ray bridge on the CoreController API (v5.56.0).
+ * libv2ray bridge on the CoreController API (Xray core v26.12.2).
  * startLoop throws on a bad config, so a broken config fails here
  * instead of starting a broken tunnel.
+ *
+ * Traffic stats: queryAllOutboundTrafficStats() returns one line
+ * "tag,direction,value;..." AND RESETS the core counters on read,
+ * so the deltas are accumulated into running totals here. The
+ * totals reset on start()/stop() (per-session usage, as before).
+ * AioVpnService uses tunnel-level stats as its source of truth;
+ * these core counters back the same VpnCore interface.
  */
 class LibV2RayCore(context: Context) : VpnCore {
 
     private var controller: CoreController? = null
+    private val uplinkTotal = AtomicLong(0L)
+    private val downlinkTotal = AtomicLong(0L)
 
     init {
         ensureEnv(context.applicationContext)
@@ -834,8 +885,13 @@ class LibV2RayCore(context: Context) : VpnCore {
     override fun start(configJson: String): Boolean {
         return try {
             val c = Libv2ray.newCoreController(V2RayCallbackHandler())
-            c.startLoop(configJson)
+            // Second arg is a TUN fd: this app never configures a
+            // TUN inbound (hev-socks5-tunnel instead), so -1
+            // (clearly-invalid fd = no TUN). Do NOT wire Xray TUN.
+            c.startLoop(configJson, -1)
             controller = c
+            uplinkTotal.set(0L)
+            downlinkTotal.set(0L)
             AppLog.d("VpnCore", "core started")
             true
         } catch (t: Throwable) {
@@ -857,20 +913,72 @@ class LibV2RayCore(context: Context) : VpnCore {
             AppLog.e("VpnCore", "core stop failed", t)
         } finally {
             controller = null
+            uplinkTotal.set(0L)
+            downlinkTotal.set(0L)
         }
     }
 
     override val isRunning: Boolean
         get() = try { controller?.isRunning == true } catch (_: Throwable) { false }
 
-    override fun uplinkBytes(): Long =
-        try { controller?.queryStats("proxy", "uplink") ?: 0L } catch (_: Throwable) { 0L }
+    /**
+     * Parse one queryAllOutboundTrafficStats() line and accumulate
+     * the "proxy" tag deltas. Format: "tag,direction,value;..." —
+     * e.g. "proxy,uplink,12345;proxy,downlink,67890;". Entries with
+     * value <= 0 are omitted by the core; "" means stats are not
+     * initialized (nothing to accumulate). Malformed entries are
+     * skipped, never thrown. The line parse is a pure function
+     * (parseStatsLine) so unit tests can cover it without a Context.
+     */
+    internal fun accumulateStatsLine(line: String?) {
+        val (up, down) = parseStatsLine(line)
+        if (up > 0L) uplinkTotal.addAndGet(up)
+        if (down > 0L) downlinkTotal.addAndGet(down)
+    }
 
-    override fun downlinkBytes(): Long =
-        try { controller?.queryStats("proxy", "downlink") ?: 0L } catch (_: Throwable) { 0L }
+    override fun uplinkBytes(): Long {
+        try {
+            accumulateStatsLine(controller?.queryAllOutboundTrafficStats())
+        } catch (_: Throwable) { }
+        return uplinkTotal.get()
+    }
+
+    override fun downlinkBytes(): Long {
+        try {
+            accumulateStatsLine(controller?.queryAllOutboundTrafficStats())
+        } catch (_: Throwable) { }
+        return downlinkTotal.get()
+    }
 
     companion object {
         private val envDone = AtomicBoolean(false)
+
+        /**
+         * Pure parse of one queryAllOutboundTrafficStats() line into
+         * (uplinkDelta, downlinkDelta) for the "proxy" tag only.
+         * Format: "tag,direction,value;tag,direction,value;" — the
+         * core omits entries with value <= 0 and returns "" when
+         * stats are not initialized. Other tags (e.g. "direct",
+         * "block") and malformed entries are ignored.
+         */
+        internal fun parseStatsLine(line: String?): Pair<Long, Long> {
+            var up = 0L
+            var down = 0L
+            if (line.isNullOrBlank()) return up to down
+            for (entry in line.split(";")) {
+                if (entry.isBlank()) continue
+                val parts = entry.split(",")
+                if (parts.size != 3) continue
+                if (parts[0] != "proxy") continue
+                val value = parts[2].toLongOrNull() ?: continue
+                if (value <= 0L) continue
+                when (parts[1]) {
+                    "uplink" -> up += value
+                    "downlink" -> down += value
+                }
+            }
+            return up to down
+        }
 
         /**
          * initCoreEnv is process-global (asset/cert paths + the

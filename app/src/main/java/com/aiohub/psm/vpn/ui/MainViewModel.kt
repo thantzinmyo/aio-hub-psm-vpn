@@ -145,8 +145,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
      * Add one pasted key. Returns null on success, or an error key
      * ("empty_key" / "invalid_key" / "unsupported_key" /
      * "key_already_added") for the UI to show. A link whose protocol
-     * the V2Ray core cannot do (TUIC, WireGuard, Reality, xhttp,
-     * Hysteria2+obfs) lands on "unsupported_key".
+     * the Xray core cannot do (TUIC, WireGuard, Hysteria2, VLESS
+     * security=none, Reality on a wrong transport / without a public
+     * key) lands on "unsupported_key".
      */
     fun addCustomKey(link: String): String? {
         val raw = link.trim()

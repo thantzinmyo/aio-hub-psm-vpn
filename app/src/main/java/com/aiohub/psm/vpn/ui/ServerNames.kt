@@ -257,7 +257,7 @@ private val COUNTRY_CODES: Map<String, String> =
 private val COUNTRY_NAMES = mapOf(
     "SINGAPORE" to "SG",
     "UNITED STATES" to "US", "USA" to "US", "AMERICA" to "US",
-    "THAILAND" to "TH",
+    "THAILAND" to "TH", "THAI" to "TH",
     "JAPAN" to "JP",
     "KOREA" to "KR", "SOUTH KOREA" to "KR",
     "MALAYSIA" to "MY",
@@ -316,3 +316,22 @@ private val COUNTRY_NAMES = mapOf(
     "COLOMBIA" to "CO",
     "PERU" to "PE"
 )
+
+/**
+ * Backend `country` -> clean 2-letter code (TH flag fix, 2026-12-10).
+ *
+ * The backend sends "THAI" (4 letters) for the Thailand free server;
+ * flagEmoji() only renders exactly-2-letter codes, so the flag was
+ * blank, and feedServerSubtitle() showed the stray "THAI • SHADOWSOCKS"
+ * line (it only hides when the display name already contains the
+ * country). Normalizing here fixes both. A value that is already a
+ * valid 2-letter code is returned unchanged (UK -> GB mapping aside);
+ * anything unrecognised is returned untouched.
+ */
+fun normalizeCountryCode(raw: String): String {
+    val upper = raw.trim().uppercase()
+    if (upper.isEmpty()) return raw
+    COUNTRY_CODES[upper]?.let { return it }
+    COUNTRY_NAMES[upper]?.let { return it }
+    return raw
+}

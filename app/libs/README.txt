@@ -7,57 +7,76 @@ This folder must contain ONE file before the project builds:
 
 WHAT IT IS
 ----------
-libv2ray.aar is the V2Ray core for Android (v1.4.4; the sing-box core
-libbox.aar was removed in v1.4.4). Version v5.56.0 — the version
-v1.4.0 shipped. It handles VMess, VLESS, Trojan, Shadowsocks,
-Hysteria2, SOCKS and HTTP outbounds (see vpn/VpnCore.kt for the
-exact supported list and what the core cannot do). Its Java API is
-Libv2ray / CoreController / CoreCallbackHandler.
+libv2ray.aar is the Xray core for Android (v1.5.0-xray-test; the
+V2Ray core v5.56.0 was replaced 2026-12-10 because V2Fly has no
+Reality / xhttp / uTLS fingerprint support and its v4 loader
+cannot express them). Version v26.12.2 — it handles VMess, VLESS
+(incl. Reality + xhttp/httpupgrade + xtls-rprx-vision + uTLS
+fingerprint), Trojan, Shadowsocks, SOCKS and HTTP outbounds (see
+vpn/VpnCore.kt for the exact supported list and what the core
+cannot do). Its Java API is Libv2ray / CoreController /
+CoreCallbackHandler. REGRESSION vs v1.5.0: Xray-core has NO
+Hysteria2 outbound, so hy2:// links are refused at import.
 
 HOW TO GET IT
 -------------
 Downloaded from the upstream release (NOT rebuilt from source):
 
-    https://github.com/2dust/AndroidLibV2rayLite/releases/download/v5.56.0/libv2ray.aar
-    upstream SHA-256: e553ff5a71140c96b7205e9d09b244481c8ef7827bb1376a29cdb04216600ec4
-    (68,706,845 bytes)
+    https://github.com/2dust/AndroidLibXrayLite/releases/download/v26.12.2/libv2ray.aar
+    upstream SHA-256: dbee918663f4f84d647de39858a0432af0d0f06de8df52145fe4c60e5fd2d9c2
+    (62,046,820 bytes)
 
-Then the go.Seq patch step, which strips the InnerClasses attribute
-from go/*.class — without it, d8/R8 NPEs on libv2ray's classes.jar:
+go.mod pins xtls/xray-core v1.260327.1-0.20261109052709-676eaf66f8f0,
+Go 1.27. Same AAR filename (libv2ray.aar) and same Java package
+(libv2ray) as the old V2Ray AAR.
+
+PATCH STATUS (v1.5.0-xray-test): UNPATCHED. The V2Ray AAR needed
+its go/*.class InnerClasses stripped with
+~/workspace/android/manual-build/tools/PatchGoSeq.java (d8/R8 NPE'd
+on libv2ray's classes.jar otherwise). The Xray AAR has the same
+gobind-generated go/* classes, so the test build tries it
+unpatched first; if d8/R8 NPEs on classes.jar, apply the same
+patch to the Xray classes.jar, record the patched SHA here, and
+update the header comment in vpn/VpnCore.kt + this file +
+app/build.gradle.kts. Patch command (as for the V2Ray AAR):
 
     java -cp asm-9.6.jar:. PatchGoSeq <aar-classes.jar> <patched-classes.jar>
 
-(tool: ~/workspace/android/manual-build/tools/PatchGoSeq.java)
 The patched classes.jar replaces the original inside the AAR; the
-committed file's SHA-256 is:
+committed file's SHA-256 is then recorded here (currently the
+UNPATCHED upstream SHA above).
 
-    cc70a84f197a4517ff00f232a6319fae2ef9a4ee1d9afeb01b8519adb6ab3448
-    (68,706,751 bytes — under GitHub's 100 MB per-file limit)
+Verify the AAR's libgojni.so carries Xray-core module strings:
 
-Verify the AAR's libgojni.so carries the Go module line
-`dep github.com/v2fly/v2ray-core/v5 v5.56.0` (same as v1.4.0):
+    unzip -p libv2ray.aar jni/arm64-v8a/libgojni.so | strings | grep 'xray-core'
 
-    unzip -p libv2ray.aar jni/arm64-v8a/libgojni.so | strings | grep 'v2ray-core/v5 v'
+and that realitySettings / xtls-rprx-vision / splithttp are present
+while "hysteria2" has zero hits.
 
 The AAR is COMMITTED to the repo — but SPLIT into three ~22 MB parts
-(libv2ray.aar.part00/01/02), because GitHub's Git Data API rejects the
-single 68 MB blob ("input was too large"). GitHub Actions reassembles
-the parts before verifying (see .github/workflows/build-apk.yml); to
-build locally from a fresh clone, run this once in app/libs/:
+(libv2ray.aar.part00/01/02), because GitHub's Git Data API rejects
+the single 62 MB blob ("input was too large"). GitHub Actions
+reassembles the parts before verifying (see
+.github/workflows/build-apk.yml); to build locally from a fresh
+clone, run this once in app/libs/:
 
     cat libv2ray.aar.part00 libv2ray.aar.part01 libv2ray.aar.part02 > libv2ray.aar
 
-then check `sha256sum libv2ray.aar` against cc70a84f…b6ab3448 above.
+then check `sha256sum libv2ray.aar` against dbee9186…fd2d9c2 above.
 The assembled libv2ray.aar itself is git-ignored (see .gitignore) —
 only the parts are committed.
 
 GEO DATA
 --------
-The AAR also carries assets/geoip.dat + assets/geosite.dat, which
-are copied into app/src/main/assets/ (same bytes, byte-for-byte
-identical to the v1.4.0 APK's assets) so the core's geoip:private /
-geosite:private routing rules resolve. The core reads them from the
-APK's assets/ via its asset fallback — no runtime copy to files.
+The AAR also carries assets/geoip.dat (16,676,025 B) +
+assets/geosite.dat (11,682,985 B), which are copied into
+app/src/main/assets/ (same bytes as the AAR's assets/) so the
+core's geoip:private / geosite:private routing rules resolve. The
+core reads them from the APK's assets/ via its asset fallback —
+but the v1.4.9 crash fix still applies: GeoAssets.ensure() copies
+them into filesDir BEFORE initCoreEnv, because the fallback needs
+a registered JVM. The .dat files in app/src/main/assets/ are the
+ones from THIS AAR (newer than the V2Ray AAR's).
 
 TUNNEL LIBRARY (app/src/main/jniLibs/)
 ---------------------------------------

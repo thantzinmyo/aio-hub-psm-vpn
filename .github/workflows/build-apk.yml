@@ -11,12 +11,15 @@ name: Build APK
 #   - libhev-socks5-tunnel.so — built from source with the Android NDK.
 # The other native piece is COMMITTED to the repo, SPLIT into three
 # ~22 MB parts (app/libs/libv2ray.aar.part00/01/02 — GitHub's Git
-# Data API rejects the single 68 MB blob, so the assembled AAR is
+# Data API rejects the single 62 MB blob, so the assembled AAR is
 # git-ignored and only the parts are committed):
-#   - libv2ray.aar (V2Ray core v5.56.0, the version v1.4.0 shipped) —
-#     downloaded from 2dust/AndroidLibV2rayLite release v5.56.0 and
-#     patched with tools/PatchGoSeq.java; see app/libs/README.txt.
-#     CI reassembles the parts and verifies the SHA-256.
+#   - libv2ray.aar (Xray core v26.12.2, 2dust/AndroidLibXrayLite —
+#     Xray-core v1.260327.1-0.20261109052709-676eaf66f8f0; the V2Ray
+#     core v5.56.0 was replaced 2026-12-10 for Reality / xhttp /
+#     uTLS fingerprint support) — downloaded from
+#     2dust/AndroidLibXrayLite release v26.12.2, used UNPATCHED in
+#     this test build (see app/libs/README.txt for the go.Seq patch
+#     status). CI reassembles the parts and verifies the SHA-256.
 # The .so files are stored deflate-compressed in the uploaded APK
 # (matching the v1.4.4 manual build; Gradle stores them uncompressed
 # by default), so the artifact is ~60 MB instead of ~190 MB.
@@ -66,7 +69,7 @@ jobs:
           sdkmanager --list_installed | grep -E 'platforms;android-34|build-tools;34.0.0|ndk;26.3.11579264'
 
       - name: Reassemble libv2ray.aar from committed parts
-        # The 68 MB AAR is stored split (part00/01/02) because GitHub's
+        # The 62 MB AAR is stored split (part00/01/02) because GitHub's
         # Git Data API rejects the single blob; reassemble it here so
         # the verify step below checks the real file.
         run: |
@@ -76,16 +79,16 @@ jobs:
             > "$GITHUB_WORKSPACE/app/libs/libv2ray.aar"
           ls -lh "$GITHUB_WORKSPACE/app/libs/libv2ray.aar"
 
-      - name: Verify libv2ray.aar (committed, V2Ray core v5.56.0)
+      - name: Verify libv2ray.aar (committed, Xray core v26.12.2)
         # The AAR is committed to app/libs/ (see app/libs/README.txt
-        # for provenance + the go.Seq patch). CI only verifies it:
-        # present, right size, recorded SHA-256, and carrying
+        # for provenance + the go.Seq patch status). CI only verifies
+        # it: present, right size, recorded SHA-256, and carrying
         # libgojni.so for all 3 packaged ABIs + the geo assets.
         run: |
           AAR="$GITHUB_WORKSPACE/app/libs/libv2ray.aar"
           test -f "$AAR" || { echo "libv2ray.aar MISSING from app/libs/"; exit 1; }
           ls -lh "$AAR"
-          echo "cc70a84f197a4517ff00f232a6319fae2ef9a4ee1d9afeb01b8519adb6ab3448  $AAR" | sha256sum -c -
+          echo "dbee918663f4f84d647de39858a0432af0d0f06de8df52145fe4c60e5fd2d9c2  $AAR" | sha256sum -c -
           unzip -l "$AAR" | grep -E 'jni/(arm64-v8a|armeabi-v7a|x86_64)/libgojni.so|assets/(geoip|geosite).dat'
 
       - name: Build hev-socks5-tunnel (.so for 3 ABIs)
@@ -127,7 +130,8 @@ jobs:
       - name: Build release APK (unsigned)
         # The project's gradle.properties is tuned for a tiny VM (1 GB heap);
         # the runner has plenty of RAM, so raise the heap for the build here
-        # (kotlinc/d8; R8 is OFF for v1.5.0, same as the phone-tested build).
+        # (kotlinc/d8; R8 is OFF for v1.5.0-xray-test, same as the
+        # phone-tested v1.5.0 build).
         # -x lintVitalRelease: the manual build runs no lint. Lint's only
         # fatal errors here are 4x InvalidFragmentVersionForActivityResult
         # on MainActivity's registerForActivityResult calls — the app is a
@@ -174,14 +178,14 @@ jobs:
           PY
           "$ANDROID_HOME/build-tools/34.0.0/zipalign" -f -p 4 \
             app/build/outputs/apk/release/app-release-unsigned-packed.apk \
-            app/build/outputs/apk/release/aio-hub-psm-v1.5.0-release-unsigned.apk
+            app/build/outputs/apk/release/aio-hub-psm-v1.5.0-xray-test-release-unsigned.apk
           "$ANDROID_HOME/build-tools/34.0.0/aapt2" dump badging \
-            app/build/outputs/apk/release/aio-hub-psm-v1.5.0-release-unsigned.apk | head -3
-          ls -lh app/build/outputs/apk/release/aio-hub-psm-v1.5.0-release-unsigned.apk
+            app/build/outputs/apk/release/aio-hub-psm-v1.5.0-xray-test-release-unsigned.apk | head -3
+          ls -lh app/build/outputs/apk/release/aio-hub-psm-v1.5.0-xray-test-release-unsigned.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: aio-hub-psm-v1.5.0-release-unsigned
-          path: app/build/outputs/apk/release/aio-hub-psm-v1.5.0-release-unsigned.apk
+          name: aio-hub-psm-v1.5.0-xray-test-release-unsigned
+          path: app/build/outputs/apk/release/aio-hub-psm-v1.5.0-xray-test-release-unsigned.apk
           if-no-files-found: error
