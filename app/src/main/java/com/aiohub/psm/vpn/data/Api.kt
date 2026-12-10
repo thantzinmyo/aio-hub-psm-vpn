@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.aiohub.psm.vpn.security.SecurityConfig
+import com.aiohub.psm.vpn.ui.normalizeCountryCode
 import com.aiohub.psm.vpn.util.AppLog
 import com.aiohub.psm.vpn.util.MemorySharedPreferences
 import com.google.gson.Gson
@@ -256,7 +257,11 @@ object ApiClient {
         withContext(Dispatchers.IO) {
             runCatching {
                 http.newCall(get("/v1/servers?device_id=$deviceId")).execute().use { res ->
-                    gson.fromJson(res.body?.string().orEmpty(), ServersResponse::class.java)
+                    val parsed = gson.fromJson(res.body?.string().orEmpty(), ServersResponse::class.java)
+                    // Normalize backend country codes ("THAI" -> "TH") so the
+                    // row flag renders and the stray subtitle disappears.
+                    parsed?.copy(servers = parsed.servers.map { it.copy(country = normalizeCountryCode(it.country)) })
+                        ?: parsed
                 }
             }.onFailure { AppLog.e("Api", "servers failed", it) }
         }

@@ -637,6 +637,21 @@ fun PrivacySettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
     }
 }
 
+/** One About body Card — same surface + 14dp shape as the server rows. */
+@Composable
+private fun AboutCard(content: @Composable () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface
+        ),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(14.dp)) { content() }
+    }
+}
+
 /** About sub-screen: app identity + version + refresh.
  * (v1.4.6) A proper About screen — logo, app name, version, package —
  * instead of just a Refresh button and a version line: in v1.4.4 the
@@ -714,16 +729,61 @@ fun AboutSettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
             Spacer(Modifier.height(16.dp))
         }
         Spacer(Modifier.height(20.dp))
-        // (v1.4.8) Main body — Alexander's own About text from
-        // aiohubpsm.tech/contact/ ("About AIO Hub PSM"), year 2020
-        // per his word ("2020 ဘဲထားလိုက် အကုန်"). The website
-        // itself still says 2021; the website is not touched.
-        Text(
-            stringResource(R.string.about_body),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
-        )
-        Spacer(Modifier.height(20.dp))
+        // (v1.5.1) About body as one Card per text, no
+        // emojis: each about_body paragraph is its own Card; the
+        // mission paragraph becomes a title + one check row per item
+        // (real vector Check icons, gold); each about_services line
+        // and each promise is its own Card. Text content unchanged
+        // (aiohubpsm.tech/contact/, year 2020 per his word).
+        for (paragraph in splitAboutParagraphs(stringResource(R.string.about_body))) {
+            val mission = if (isMissionParagraph(paragraph)) parseMissionParagraph(paragraph) else null
+            if (mission != null) {
+                AboutCard {
+                    Text(
+                        mission.title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    mission.items.forEachIndexed { index, item ->
+                        if (index > 0) Spacer(Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                Icons.Filled.Check,
+                                contentDescription = null,
+                                tint = Accent(),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                item,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
+                            )
+                        }
+                    }
+                    mission.footer?.let { footer ->
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            footer,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
+                        )
+                    }
+                }
+            } else {
+                AboutCard {
+                    Text(
+                        paragraph,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+        Spacer(Modifier.height(8.dp))
         // (v1.4.8) What we do — from the site: VPN accounts
         // (ExpressVPN / Norton / Hiddify), Streaming (Netflix,
         // Spotify), Designer (Canva), Education, app sharing, and
@@ -735,32 +795,34 @@ fun AboutSettingsScreen(viewModel: MainViewModel, onBack: () -> Unit) {
             color = MaterialTheme.colorScheme.onBackground
         )
         Spacer(Modifier.height(8.dp))
-        Text(
-            stringResource(R.string.about_services),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
-        )
-        Spacer(Modifier.height(16.dp))
+        for (line in splitAboutServiceLines(stringResource(R.string.about_services))) {
+            AboutCard {
+                Text(
+                    line,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        Spacer(Modifier.height(8.dp))
         // (v1.4.8) The three service promises, with the site's own
         // wording: Instant Delivery, Full Warranty, 24/7 Support.
-        Text(
+        for (promise in listOf(
             stringResource(R.string.about_promise_delivery),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
             stringResource(R.string.about_promise_warranty),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            stringResource(R.string.about_promise_support),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
-        )
-        Spacer(Modifier.height(20.dp))
+            stringResource(R.string.about_promise_support)
+        )) {
+            AboutCard {
+                Text(
+                    promise,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.85f)
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        Spacer(Modifier.height(12.dp))
         // (v1.4.8) Tappable website links — the shop and app sharing.
         // The big "Refresh" button is REMOVED from About entirely:
         // it was the server-refresh action and its Burmese label
