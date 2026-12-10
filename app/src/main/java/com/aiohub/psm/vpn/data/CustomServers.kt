@@ -235,9 +235,9 @@ fun linkDisplayName(link: String, protocolLabel: String): String {
  * plain text lines. Anything that is not a vmess/vless/ss/trojan/
  * hysteria2/hy2/socks/socks5/http link (config headers, Clash YAML,
  * comments) is skipped. TUIC / WireGuard links are skipped too —
- * the Xray core cannot run them. Returns only links — callers
- * still parse each one before using it (which also drops Hysteria2
- * links, VLESS security=none and Reality links the core cannot do).
+ * the V2Ray core cannot run them. Returns only links — callers
+ * still parse each one before using it (which also drops Reality /
+ * xhttp / Hysteria2+obfs links the core cannot do).
  */
 fun parseSubscriptionBody(body: String): List<String> {
     val text = body.trim()

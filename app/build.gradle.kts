@@ -12,11 +12,10 @@ android {
         applicationId = "com.aiohub.psm.vpn"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.5.0-xray-test"
+        versionCode = 36
+        versionName = "1.5.0"
 
-        // The Xray core AAR ships 4 ABIs; the app packages 3 (x86 is
-        // dropped at packaging, as before — no x86 phones to serve).
+        // Only 64-bit + 32-bit ARM and x86_64: the V2Ray core AAR ships these ABIs.
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
@@ -24,17 +23,16 @@ android {
 
     buildTypes {
         release {
-            // (v1.5.0-xray-test) R8 stays OFF, deliberately. The
-            // phone-tested build (vc35/1.4.9) was built d8-only with
-            // no R8 and passed both phone checks (uninstall→install→
-            // Connect and Clear data→Connect); the v1.5.0 release
-            // ships that exact tested configuration. R8 renaming was
-            // already exonerated as a crash cause (the proven Connect
-            // crash was the missing geo .dat files in filesDir +
-            // unregistered JVM), so turning R8 back on now would only
-            // reintroduce an untested variable. The fix is the
-            // geo-asset copy + go.Seq.setContext (see VpnCore.kt /
-            // AioHubApp.kt). This Xray test build keeps R8 off too.
+            // (v1.5.0) R8 stays OFF, deliberately. The phone-tested
+            // test build (vc35/1.4.9) was built d8-only with no R8 and
+            // passed both phone checks (uninstall→install→Connect and
+            // Clear data→Connect); the release ships that exact tested
+            // configuration. R8 renaming was already exonerated as a
+            // crash cause (the proven Connect crash was the missing
+            // geo .dat files in filesDir + unregistered JVM), so
+            // turning R8 back on now would only reintroduce an
+            // untested variable. The fix is the geo-asset copy +
+            // go.Seq.setContext (see VpnCore.kt / AioHubApp.kt).
             isMinifyEnabled = false
             isShrinkResources = false
             proguardFiles(
@@ -92,22 +90,17 @@ dependencies {
     // Play Integrity (best-effort, optional at runtime — see Security.kt).
     implementation("com.google.android.play:integrity:1.4.0")
 
-    // ---- VPN core (Xray: VMess / VLESS incl. Reality + xhttp /
-    // httpupgrade / Trojan / Shadowsocks / SOCKS / HTTP) ------------
-    // libv2ray.aar v26.12.2 (2dust/AndroidLibXrayLite, Xray-core
-    // v1.260327.1-0.20261109052709-676eaf66f8f0), upstream SHA-256
-    // dbee918663f4f84d647de39858a0432af0d0f06de8df52145fe4c60e5fd2d9c2
-    // (62,046,820 bytes). Same AAR filename + same Java package
-    // (libv2ray) as the old V2Ray AAR v5.56.0 it replaces. The AAR
-    // is COMMITTED to app/libs/ SPLIT into three ~22 MB parts
-    // (libv2ray.aar.part00/01/02 — GitHub's Git Data API rejects a
-    // single 62 MB blob); CI reassembles the parts into
+    // ---- VPN core (V2Ray: VMess / VLESS / Trojan / Shadowsocks /
+    // Hysteria2 / SOCKS / HTTP) -----------------------------------------
+    // libv2ray.aar v5.56.0, downloaded from 2dust/AndroidLibV2rayLite
+    // release v5.56.0 (upstream SHA-256 e553ff5a…16600ec4) and patched
+    // with tools/PatchGoSeq.java (strips the InnerClasses attribute
+    // from go/*.class — the step that made d8/R8 NPE). The patched
+    // AAR is COMMITTED to app/libs/ SPLIT into three ~22 MB parts
+    // (libv2ray.aar.part00/01/02 — GitHub's Git Data API rejects the
+    // single 68,706,751-byte blob); CI reassembles the parts into
     // libs/libv2ray.aar and verifies its SHA-256 before building
     // (see .github/workflows/build-apk.yml and app/libs/README.txt).
-    // NOTE (v1.5.0-xray-test): the Xray classes.jar is used UNPATCHED
-    // in this test build — the go.Seq InnerClasses patch
-    // (tools/PatchGoSeq.java) that the V2Ray AAR needed is only
-    // applied if d8/R8 NPEs on it; see app/libs/README.txt.
     // Its Java API is Libv2ray / CoreController /
     // CoreCallbackHandler — see vpn/VpnCore.kt.
     implementation(files("libs/libv2ray.aar"))

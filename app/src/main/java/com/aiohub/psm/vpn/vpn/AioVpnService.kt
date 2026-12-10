@@ -30,9 +30,9 @@ import java.io.File
 // Traffic flow:
 //   Apps -> Android TUN (26.26.26.1/24) -> hev-socks5-tunnel (in-process,
 //   JNI) -> V2Ray SOCKS (127.0.0.1:10808) -> selected server
-//   (VMess / VLESS / Trojan / Shadowsocks / SOCKS / HTTP)
+//   (VMess / VLESS / Trojan / Shadowsocks / Hysteria2 / SOCKS / HTTP)
 //
-// The Xray core runs the SOCKS inbound; hev-socks5-tunnel bridges the
+// The V2Ray core runs the SOCKS inbound; hev-socks5-tunnel bridges the
 // TUN file descriptor to that SOCKS proxy inside this process (no
 // external binary, no fd passing over a socket). The TUN fd is handed
 // to hev directly via JNI — but hev does NOT close a caller-supplied
@@ -229,9 +229,8 @@ class AioVpnService : VpnService() {
         }
         val parsed = ServerLinkParser.parse(link)
         if (parsed == null) {
-            // A protocol the Xray core genuinely cannot do (TUIC,
-            // WireGuard, Hysteria2, VLESS security=none, Reality on
-            // a wrong transport / without a public key) gets its own
+            // A protocol the V2Ray core genuinely cannot do (TUIC,
+            // WireGuard, Reality, xhttp, Hysteria2+obfs) gets its own
             // error code so the UI can say "unsupported" instead of
             // "bad server config".
             val code = if (ServerLinkParser.isUnsupportedProtocol(link)) "unsupported_protocol" else "server_config"
@@ -243,7 +242,7 @@ class AioVpnService : VpnService() {
         currentServerName = serverName
 
         // 1) Establish the TUN interface. The app's own package is
-        // excluded so the Xray core's sockets bypass the tunnel
+        // excluded so the V2Ray core's sockets bypass the tunnel
         // (see the header comment — no protect() in the libv2ray API).
         val builder = Builder()
             .setSession("AIO HUB PSM")
@@ -295,7 +294,7 @@ class AioVpnService : VpnService() {
         // nothing worked. It flips to "Connected" at the Connected
         // state below; on failure the teardown clears it.
 
-        // 2) Start the Xray core (SOCKS inbound on 127.0.0.1:10808).
+        // 2) Start the V2Ray core (SOCKS inbound on 127.0.0.1:10808).
         val coreInstance = LibV2RayCore(applicationContext)
         if (!coreInstance.start(config)) {
             // (v1.4.5) Direct internal teardown: this IS the start
@@ -351,7 +350,7 @@ class AioVpnService : VpnService() {
     /**
      * hev-socks5-tunnel YAML config. The tunnel endpoint is 26.26.26.2
      * (the phone side of the TUN is 26.26.26.1, set in the Builder);
-     * the SOCKS proxy is the Xray core on 127.0.0.1:10808.
+     * the SOCKS proxy is the V2Ray core on 127.0.0.1:10808.
      */
     private fun hevConfigYaml(): String = """
         tunnel:
