@@ -1,13 +1,11 @@
 {
-  "versionCode": 36,
-  "versionName": "1.5.0",
-  "apkUrl": "https://github.com/thantzinmyo/aio-hub-psm-vpn/releases/download/v1.5.0/aio-hub-psm-v1.5.0-release.apk",
-  "sha256": "f91bcb6bdfd7d0919ec7a539ae914ad5703773beb9b3682d5520bbda652de6e2",
+  "versionCode": 37,
+  "versionName": "1.5.1",
+  "apkUrl": "https://github.com/thantzinmyo/aio-hub-psm-vpn/releases/download/v1.5.1/aio-hub-psm-v1.5.1-release.apk",
+  "sha256": "0ace2be8e4e412b04a1aa1416928b2986a5d4b1f8e59679f7d7d6010059ab981",
   "forceUpdate": false,
   "notes": [
-    "Connect crash ပြင်ပြီးပါပြီ — geoip.dat/geosite.dat ကူးထည့်ပြီး JVM register လုပ်ထားပါတယ် (Uninstall → install → Connect နဲ့ Clear data → Connect ဖုန်းမှာ စစ်ပြီးသား)",
-    "App ဖွင့်တာနဲ့ ထွက်တဲ့ launch crash (R class မပါတာ) ပြင်ပြီးပါပြီ",
-    "VPN မချိတ်ရသေးရင် Home မှာ ဆာဗာ မပြတော့ပါဘူး — ကိုယ်ရွေးမှ ပြပါတယ်",
-    "Notification race နဲ့ reload fail ရင် ဆာဗာစာရင်း ပျောက်တာတွေ ပြင်ပြီးပါပြီ"
+    "About ကို သပ်သပ်ရပ်ရပ်ပြင်တယ် — စာတွေ Card တစ်ခုချင်းစီဖြစ်ပြီး Emoji တွေ ဖြုတ်လိုက်တယ်",
+    "Free ထဲက TH Server အလံ ပြင်တယ် — အလံပေါ်ပြီး အပိုလိုင်း မပေါ်တော့ဘူး"
   ]
 }
