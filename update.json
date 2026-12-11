@@ -1,11 +1,10 @@
 {
-  "versionCode": 37,
-  "versionName": "1.5.1",
-  "apkUrl": "https://github.com/thantzinmyo/aio-hub-psm-vpn/releases/download/v1.5.1/aio-hub-psm-v1.5.1-release.apk",
-  "sha256": "0ace2be8e4e412b04a1aa1416928b2986a5d4b1f8e59679f7d7d6010059ab981",
+  "versionCode": 38,
+  "versionName": "1.5.2",
+  "apkUrl": "https://github.com/thantzinmyo/aio-hub-psm-vpn/releases/download/v1.5.2/aio-hub-psm-v1.5.2-release.apk",
+  "sha256": "aa2b52e82c1d09e76708c04bd36fb209fd15d1c6ef47d16c3e8a87fc074d7f1e",
   "forceUpdate": false,
   "notes": [
-    "About ကို သပ်သပ်ရပ်ရပ်ပြင်တယ် — စာတွေ Card တစ်ခုချင်းစီဖြစ်ပြီး Emoji တွေ ဖြုတ်လိုက်တယ်",
-    "Free ထဲက TH Server အလံ ပြင်တယ် — အလံပေါ်ပြီး အပိုလိုင်း မပေါ်တော့ဘူး"
+    "Bug တချို့ ပြင်ပေးထားပါတယ်"
   ]
 }
