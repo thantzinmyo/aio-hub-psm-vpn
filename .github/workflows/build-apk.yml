@@ -127,7 +127,7 @@ jobs:
       - name: Build release APK (unsigned)
         # The project's gradle.properties is tuned for a tiny VM (1 GB heap);
         # the runner has plenty of RAM, so raise the heap for the build here
-        # (kotlinc/d8; R8 is OFF for v1.5.1, same as the phone-tested v1.5.0 build).
+        # (kotlinc/d8; R8 is OFF for v1.5.2, same as the phone-tested v1.5.0 build).
         # -x lintVitalRelease: the manual build runs no lint. Lint's only
         # fatal errors here are 4x InvalidFragmentVersionForActivityResult
         # on MainActivity's registerForActivityResult calls — the app is a
@@ -174,14 +174,14 @@ jobs:
           PY
           "$ANDROID_HOME/build-tools/34.0.0/zipalign" -f -p 4 \
             app/build/outputs/apk/release/app-release-unsigned-packed.apk \
-            app/build/outputs/apk/release/aio-hub-psm-v1.5.1-release-unsigned.apk
+            app/build/outputs/apk/release/aio-hub-psm-v1.5.2-release-unsigned.apk
           "$ANDROID_HOME/build-tools/34.0.0/aapt2" dump badging \
-            app/build/outputs/apk/release/aio-hub-psm-v1.5.1-release-unsigned.apk | head -3
-          ls -lh app/build/outputs/apk/release/aio-hub-psm-v1.5.1-release-unsigned.apk
+            app/build/outputs/apk/release/aio-hub-psm-v1.5.2-release-unsigned.apk | head -3
+          ls -lh app/build/outputs/apk/release/aio-hub-psm-v1.5.2-release-unsigned.apk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: aio-hub-psm-v1.5.1-release-unsigned
-          path: app/build/outputs/apk/release/aio-hub-psm-v1.5.1-release-unsigned.apk
+          name: aio-hub-psm-v1.5.2-release-unsigned
+          path: app/build/outputs/apk/release/aio-hub-psm-v1.5.2-release-unsigned.apk
           if-no-files-found: error
