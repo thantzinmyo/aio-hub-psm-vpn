@@ -24,16 +24,18 @@ object SecurityConfig {
     /**
      * SHA-256 pins for the Backend host (SPKI pins, "sha256/<base64>").
      *
-     * The pin is the Cloudflare edge intermediate that issues the
-     * Backend's leaf certificate, NOT the leaf itself:
+     * The pin is the intermediate that issues the Backend's leaf
+     * certificate, NOT the leaf itself:
      *   Google Trust Services "WE1" (issuer: GTS Root R4),
      *   valid Dec 2023 – Feb 2029.
      * Verified 2026-11-09 from the live chain (SSL Labs scan of the
-     * Backend host) and the actual WE1 certificate (crt.sh) — the
-     * SPKI hash was computed from the real certificate's public key,
-     * and the same pin came back from both cross-signed copies of WE1.
+     * Cloudflare Worker host) and the actual WE1 certificate (crt.sh).
+     * Re-verified 2026-12-11 from the live Supabase chain: the
+     * Supabase host is issued by the SAME WE1 intermediate, so this
+     * pin value is unchanged by the Supabase cutover — only the
+     * host below changed.
      *
-     * Why the intermediate and not the leaf: Cloudflare rotates the
+     * Why the intermediate and not the leaf: the issuer rotates the
      * leaf certificate (and its key) every ~90 days, which would break
      * a leaf pin. The intermediate is stable until 2029, so the pin
      * survives leaf rotations. A forged certificate from a
@@ -44,7 +46,7 @@ object SecurityConfig {
      * in the TLS handshake (only leaf + intermediate), so a root pin
      * would never match and is useless.
      *
-     * If Cloudflare ever changes intermediates (rare), the app will
+     * If the issuer ever changes intermediates (rare), the app will
      * refuse the Backend until this pin is updated — that is the
      * intended fail-closed behaviour. Update the pin from the live
      * chain (SSL Labs / crt.sh) and ship a new APK.
@@ -53,7 +55,7 @@ object SecurityConfig {
         "sha256/kIdp6NNEd8wsugYyyIYFsi1ylMCED3hZbSR8ZFsa/A4="
     )
 
-    const val BACKEND_HOST = "aio-hub-psm-backend.thantzinmyothant.workers.dev"
+    const val BACKEND_HOST = "pzpzzxzwrequtmetzvph.supabase.co"
 
     fun certificatePinner(): CertificatePinner? {
         if (CERT_PINS.isEmpty()) return null

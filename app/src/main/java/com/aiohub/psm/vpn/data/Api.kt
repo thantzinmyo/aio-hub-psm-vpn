@@ -23,12 +23,12 @@ import java.util.concurrent.TimeUnit
 /**
  * AIO HUB PSM Backend API.
  *
- * The base URL is a PUBLIC URL (the Cloudflare Worker). It is not a
+ * The base URL is a PUBLIC URL (the Supabase Edge Function). It is not a
  * secret. What must never be in the app: the server-feed URL, server
  * links/configs, ADMIN_TOKEN, BOT_TOKEN, redeem codes (after redeem).
  */
 object ApiConfig {
-    const val BASE_URL = "https://aio-hub-psm-backend.thantzinmyothant.workers.dev"
+    const val BASE_URL = "https://pzpzzxzwrequtmetzvph.supabase.co/functions/v1/vpn-api"
     const val USER_AGENT = "AIOHUBPSM/1.0 (Android)"
 
     /**
